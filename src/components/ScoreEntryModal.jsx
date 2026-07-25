@@ -24,6 +24,15 @@ export function ScoreEntryModal({ game, roundIndex, onCancel, onSave }) {
       setError('Introduz os pontos de todos os jogadores.')
       return
     }
+    const zeroCount = Object.values(values).filter((v) => Number(v) === 0).length
+    if (zeroCount === 0) {
+      setError('Tem de haver um jogador com 0 pontos — quem venceu a ronda.')
+      return
+    }
+    if (zeroCount > 1) {
+      setError('Só pode haver um jogador com 0 pontos — o vencedor da ronda.')
+      return
+    }
     const scoresByPlayerId = Object.fromEntries(
       Object.entries(values).map(([id, v]) => [id, Number(v)]),
     )

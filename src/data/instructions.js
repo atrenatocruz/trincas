@@ -28,4 +28,11 @@ export const RULES_SECTIONS = [
       'Depois de alguém abrir jogo, os restantes jogadores não podem descartar uma carta que encaixe numa combinação já aberta na mesa — têm de segurar essa carta ou descartar outra.',
     ],
   },
+  {
+    title: 'Pontuação da ronda',
+    items: [
+      'A ronda termina quando um jogador fica sem cartas na mão — esse jogador vence a ronda e regista 0 pontos.',
+      'Os restantes jogadores registam os pontos das cartas que ficaram na mão. Em cada ronda tem de haver exatamente um jogador com 0 pontos: o vencedor dessa ronda.',
+    ],
+  },
 ]
