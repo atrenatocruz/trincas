@@ -17,8 +17,8 @@ export const RULES_SECTIONS = [
   {
     title: 'A carta do meio',
     items: [
-      'Só se tira uma carta por turno: se tirares a carta do meio, não podes também tirar do baralho nesse mesmo turno.',
-      'Só o jogador imediatamente a seguir, pela ordem dos ponteiros do relógio, tem prioridade para tirar a carta do meio — não se pode saltar a vez para a ires buscar antes de ser a tua vez.',
+      'Só se tira uma carta por turno: se tirares a carta do meio, não podes também tirar do baralho nesse mesmo turno (se for a tua vez).',
+      'O jogador imediatamente a seguir, pela ordem dos ponteiros do relógio, tem prioridade para tirar a carta do meio — se não quiser, segue-se a ordem dos ponteiros do relógio.',
     ],
   },
   {
