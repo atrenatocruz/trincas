@@ -1,19 +1,14 @@
 import { ROUNDS } from '../data/rounds.js'
 import { RULES_SECTIONS } from '../data/instructions.js'
 import { SequenciaIcon, TrioIcon } from '../components/ComboIcons.jsx'
+import { PillButton } from '../components/PillButton.jsx'
 
 export function RulesScreen({ onBack }) {
   return (
     <div className="mx-auto min-h-svh max-w-md px-5 py-10">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold text-paper">Regras</h1>
-        <button
-          type="button"
-          onClick={onBack}
-          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
-        >
-          Voltar
-        </button>
+        <PillButton onClick={onBack}>Voltar</PillButton>
       </div>
 
       <ul className="mt-6 space-y-4">

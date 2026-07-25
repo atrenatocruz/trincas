@@ -4,6 +4,7 @@ import { RoundHeader } from '../components/RoundHeader.jsx'
 import { ScoreTable } from '../components/ScoreTable.jsx'
 import { ScoreEntryModal } from '../components/ScoreEntryModal.jsx'
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx'
+import { PillButton } from '../components/PillButton.jsx'
 
 export function GameScreen({ game, onSubmitRoundScores, onGoToRound, onDiscardGame, onViewRules }) {
   const [entryOpen, setEntryOpen] = useState(false)
@@ -16,20 +17,8 @@ export function GameScreen({ game, onSubmitRoundScores, onGoToRound, onDiscardGa
   return (
     <div className="mx-auto min-h-svh max-w-md px-5 pb-8 pt-10">
       <header className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onViewRules}
-          className="rounded-full border border-paper/25 bg-paper/10 px-4 py-1.5 font-display text-sm font-semibold text-paper backdrop-blur-sm active:bg-paper/20"
-        >
-          Regras
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirmingNewGame(true)}
-          className="rounded-full border border-paper/25 bg-paper/10 px-4 py-1.5 font-display text-sm font-semibold text-paper backdrop-blur-sm active:bg-paper/20"
-        >
-          Novo jogo
-        </button>
+        <PillButton onClick={onViewRules}>Regras</PillButton>
+        <PillButton onClick={() => setConfirmingNewGame(true)}>Novo jogo</PillButton>
       </header>
 
       <div className="mt-8 flex items-center justify-between gap-2">

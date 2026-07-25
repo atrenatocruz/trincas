@@ -1,17 +1,12 @@
 import { computeStandings, getWinners } from '../logic/scoring.js'
+import { PillButton } from '../components/PillButton.jsx'
 
 export function HistoryScreen({ history, onBack }) {
   return (
     <div className="mx-auto min-h-svh max-w-md px-5 py-10">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold text-paper">Histórico</h1>
-        <button
-          type="button"
-          onClick={onBack}
-          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
-        >
-          Voltar
-        </button>
+        <PillButton onClick={onBack}>Voltar</PillButton>
       </div>
 
       {history.length === 0 ? (
