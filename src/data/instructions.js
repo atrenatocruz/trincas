@@ -24,7 +24,7 @@ export const RULES_SECTIONS = [
   {
     title: 'Abrir jogo',
     items: [
-      'Só é permitido abrir jogo (baixar as primeiras combinações da ronda) usando um Joker.',
+      'Podes abrir jogo (baixar as primeiras combinações da ronda) sem Joker nenhum, mas nunca com mais do que um — no máximo 1 Joker na abertura.',
       'Depois de alguém abrir jogo, os restantes jogadores não podem descartar uma carta que encaixe numa combinação já aberta na mesa — têm de segurar essa carta ou descartar outra.',
     ],
   },
