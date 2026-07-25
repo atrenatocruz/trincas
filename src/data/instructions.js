@@ -31,6 +31,7 @@ export const RULES_SECTIONS = [
   {
     title: 'Pontuação da ronda',
     items: [
+      'Valor das cartas que ficam na mão: do Ás ao 10 valem o seu número (o Ás vale 1); as figuras — Valete, Dama, Rei — valem 20 pontos cada; o Joker vale 50 pontos.',
       'A ronda termina quando um jogador fica sem cartas na mão — esse jogador vence a ronda e regista 0 pontos.',
       'Os restantes jogadores registam os pontos das cartas que ficaram na mão. Em cada ronda tem de haver exatamente um jogador com 0 pontos: o vencedor dessa ronda.',
     ],
