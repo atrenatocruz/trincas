@@ -1,0 +1,35 @@
+@import '@fontsource/fraunces/latin-500.css';
+@import '@fontsource/fraunces/latin-600.css';
+@import '@fontsource/fraunces/latin-600-italic.css';
+@import '@fontsource/fraunces/latin-700.css';
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/latin-700.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-felt text-ink font-body antialiased;
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.05), transparent 40%),
+      radial-gradient(circle at 100% 100%, rgba(0, 0, 0, 0.15), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  #root {
+    min-height: 100svh;
+  }
+
+  :focus-visible {
+    outline: 2px solid #DCB877;
+    outline-offset: 2px;
+  }
+}
