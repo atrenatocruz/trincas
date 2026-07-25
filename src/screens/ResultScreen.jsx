@@ -2,7 +2,7 @@ import { WinnerBanner } from '../components/WinnerBanner.jsx'
 import { ScoreTable } from '../components/ScoreTable.jsx'
 import { getWinners } from '../logic/scoring.js'
 
-export function ResultScreen({ game, onNewGame, onViewHistory }) {
+export function ResultScreen({ game, onNewGame, onViewHistory, onViewRules }) {
   const winners = getWinners(game)
 
   return (
@@ -28,13 +28,22 @@ export function ResultScreen({ game, onNewGame, onViewHistory }) {
         >
           Novo jogo
         </button>
-        <button
-          type="button"
-          onClick={onViewHistory}
-          className="w-full text-center font-body text-sm font-medium text-paper/70 underline underline-offset-4"
-        >
-          Ver histórico
-        </button>
+        <div className="flex items-center justify-center gap-5">
+          <button
+            type="button"
+            onClick={onViewHistory}
+            className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+          >
+            Ver histórico
+          </button>
+          <button
+            type="button"
+            onClick={onViewRules}
+            className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+          >
+            Ver regras
+          </button>
+        </div>
       </div>
     </div>
   )

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { PlayerListEditor } from '../components/PlayerListEditor.jsx'
 
-export function SetupScreen({ onStart, onViewHistory, hasHistory }) {
+export function SetupScreen({ onStart, onViewHistory, onViewRules, hasHistory }) {
   const [names, setNames] = useState(['', ''])
   const [error, setError] = useState('')
 
@@ -36,15 +36,24 @@ export function SetupScreen({ onStart, onViewHistory, hasHistory }) {
         </button>
       </div>
 
-      {hasHistory && (
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
         <button
           type="button"
-          onClick={onViewHistory}
-          className="mt-6 text-center font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+          onClick={onViewRules}
+          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
         >
-          Ver histórico de jogos
+          Ver regras do jogo
         </button>
-      )}
+        {hasHistory && (
+          <button
+            type="button"
+            onClick={onViewHistory}
+            className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+          >
+            Ver histórico de jogos
+          </button>
+        )}
+      </div>
     </div>
   )
 }

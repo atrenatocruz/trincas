@@ -5,7 +5,14 @@ import { ScoreTable } from '../components/ScoreTable.jsx'
 import { ScoreEntryModal } from '../components/ScoreEntryModal.jsx'
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx'
 
-export function GameScreen({ game, onSubmitRoundScores, onGoToRound, onDiscardGame, onViewHistory }) {
+export function GameScreen({
+  game,
+  onSubmitRoundScores,
+  onGoToRound,
+  onDiscardGame,
+  onViewHistory,
+  onViewRules,
+}) {
   const [entryOpen, setEntryOpen] = useState(false)
   const [confirmingNewGame, setConfirmingNewGame] = useState(false)
 
@@ -15,7 +22,14 @@ export function GameScreen({ game, onSubmitRoundScores, onGoToRound, onDiscardGa
 
   return (
     <div className="mx-auto min-h-svh max-w-md px-5 py-8">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <button
+          type="button"
+          onClick={onViewRules}
+          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+        >
+          Regras
+        </button>
         <button
           type="button"
           onClick={onViewHistory}

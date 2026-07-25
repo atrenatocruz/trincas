@@ -5,10 +5,12 @@ import { SetupScreen } from './screens/SetupScreen.jsx'
 import { GameScreen } from './screens/GameScreen.jsx'
 import { ResultScreen } from './screens/ResultScreen.jsx'
 import { HistoryScreen } from './screens/HistoryScreen.jsx'
+import { RulesScreen } from './screens/RulesScreen.jsx'
 
 function App() {
   const { game, startNewGame, discardGame, goToRound, submitRoundScores } = useGameState()
   const [showHistory, setShowHistory] = useState(false)
+  const [showRules, setShowRules] = useState(false)
   const [history, setHistory] = useState(() => loadHistory())
 
   useEffect(() => {
@@ -16,6 +18,10 @@ function App() {
       setHistory(loadHistory())
     }
   }, [game?.status])
+
+  if (showRules) {
+    return <RulesScreen onBack={() => setShowRules(false)} />
+  }
 
   if (showHistory) {
     return <HistoryScreen history={history} onBack={() => setShowHistory(false)} />
@@ -26,6 +32,7 @@ function App() {
       <SetupScreen
         onStart={startNewGame}
         onViewHistory={() => setShowHistory(true)}
+        onViewRules={() => setShowRules(true)}
         hasHistory={history.length > 0}
       />
     )
@@ -39,11 +46,19 @@ function App() {
         onGoToRound={goToRound}
         onDiscardGame={discardGame}
         onViewHistory={() => setShowHistory(true)}
+        onViewRules={() => setShowRules(true)}
       />
     )
   }
 
-  return <ResultScreen game={game} onNewGame={discardGame} onViewHistory={() => setShowHistory(true)} />
+  return (
+    <ResultScreen
+      game={game}
+      onNewGame={discardGame}
+      onViewHistory={() => setShowHistory(true)}
+      onViewRules={() => setShowRules(true)}
+    />
+  )
 }
 
 export default App

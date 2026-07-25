@@ -1,0 +1,31 @@
+export const RULES_SECTIONS = [
+  {
+    title: 'Preparação',
+    items: [
+      'Uma pessoa baralha e corta o baralho; outra pessoa distribui as cartas a todos os jogadores.',
+      'Depois de distribuir, quem deu as cartas vira a carta seguinte do baralho para cima, começando a pilha do meio (o descarte).',
+      'Tem prioridade para começar a jogar o jogador imediatamente a seguir a quem deu as cartas, no sentido dos ponteiros do relógio.',
+    ],
+  },
+  {
+    title: 'Como jogar',
+    items: [
+      'Joga-se sempre no sentido dos ponteiros do relógio.',
+      'Em cada turno, o jogador tira sempre uma carta — do baralho ou da pilha do meio — e no final descarta sempre uma carta.',
+    ],
+  },
+  {
+    title: 'A carta do meio',
+    items: [
+      'Só se tira uma carta por turno: se tirares a carta do meio, não podes também tirar do baralho nesse mesmo turno.',
+      'Só o jogador imediatamente a seguir, pela ordem dos ponteiros do relógio, tem prioridade para tirar a carta do meio — não se pode saltar a vez para a ires buscar antes de ser a tua vez.',
+    ],
+  },
+  {
+    title: 'Abrir jogo',
+    items: [
+      'Só é permitido abrir jogo (baixar as primeiras combinações da ronda) usando um Joker.',
+      'Depois de alguém abrir jogo, os restantes jogadores não podem descartar uma carta que encaixe numa combinação já aberta na mesa — têm de segurar essa carta ou descartar outra.',
+    ],
+  },
+]
