@@ -2,21 +2,22 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const BASE = process.env.GITHUB_PAGES ? '/trincas/' : '/'
+
 // https://vite.dev/config/
 export default defineConfig({
+  base: BASE,
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        id: '/',
+        id: BASE,
         lang: 'pt-PT',
         name: 'Trincas',
         short_name: 'Trincas',
         description: 'Assistente de pontuação para o jogo de cartas Trincas.',
-        start_url: '/',
-        scope: '/',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#2F4A3C',
