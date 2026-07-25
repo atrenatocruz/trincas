@@ -45,7 +45,6 @@ function App() {
         onSubmitRoundScores={submitRoundScores}
         onGoToRound={goToRound}
         onDiscardGame={discardGame}
-        onViewHistory={() => setShowHistory(true)}
         onViewRules={() => setShowRules(true)}
       />
     )

@@ -5,14 +5,7 @@ import { ScoreTable } from '../components/ScoreTable.jsx'
 import { ScoreEntryModal } from '../components/ScoreEntryModal.jsx'
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx'
 
-export function GameScreen({
-  game,
-  onSubmitRoundScores,
-  onGoToRound,
-  onDiscardGame,
-  onViewHistory,
-  onViewRules,
-}) {
+export function GameScreen({ game, onSubmitRoundScores, onGoToRound, onDiscardGame, onViewRules }) {
   const [entryOpen, setEntryOpen] = useState(false)
   const [confirmingNewGame, setConfirmingNewGame] = useState(false)
 
@@ -21,32 +14,25 @@ export function GameScreen({
   const roundPlayed = game.players.every((p) => p.scoresByRound[roundIndex] !== null)
 
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="mx-auto min-h-svh max-w-md px-5 pb-8 pt-10">
+      <header className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onViewRules}
-          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+          className="rounded-full border border-paper/25 bg-paper/10 px-4 py-1.5 font-display text-sm font-semibold text-paper backdrop-blur-sm active:bg-paper/20"
         >
           Regras
         </button>
         <button
           type="button"
-          onClick={onViewHistory}
-          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
-        >
-          Histórico
-        </button>
-        <button
-          type="button"
           onClick={() => setConfirmingNewGame(true)}
-          className="font-body text-sm font-medium text-paper/70 underline underline-offset-4"
+          className="rounded-full border border-paper/25 bg-paper/10 px-4 py-1.5 font-display text-sm font-semibold text-paper backdrop-blur-sm active:bg-paper/20"
         >
           Novo jogo
         </button>
       </header>
 
-      <div className="mt-4 flex items-center justify-between gap-2">
+      <div className="mt-8 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onGoToRound(roundIndex - 1)}
