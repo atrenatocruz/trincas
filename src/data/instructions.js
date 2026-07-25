@@ -2,7 +2,7 @@ export const RULES_SECTIONS = [
   {
     title: 'Preparação',
     items: [
-      'Uma pessoa baralha e corta o baralho; outra pessoa distribui as cartas a todos os jogadores.',
+      'Uma pessoa baralha, outra corta o baralho e uma terceira pessoa distribui as cartas a todos os jogadores.',
       'Depois de distribuir, quem deu as cartas vira a carta seguinte do baralho para cima, começando a pilha do meio (o descarte).',
       'Tem prioridade para começar a jogar o jogador imediatamente a seguir a quem deu as cartas, no sentido dos ponteiros do relógio.',
     ],
