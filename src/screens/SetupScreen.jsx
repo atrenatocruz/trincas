@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { PlayerListEditor } from '../components/PlayerListEditor.jsx'
 
-export function SetupScreen({ onStart, onViewHistory, onViewRules, hasHistory }) {
+export function SetupScreen({ onStart, onViewHistory, onViewRules, onPlayOnline, hasHistory }) {
   const [names, setNames] = useState(['', ''])
   const [error, setError] = useState('')
 
@@ -33,6 +33,13 @@ export function SetupScreen({ onStart, onViewHistory, onViewRules, hasHistory })
           className="mt-6 w-full rounded-full bg-garnet px-4 py-4 font-display text-lg font-semibold text-paper shadow-card"
         >
           Começar jogo
+        </button>
+        <button
+          type="button"
+          onClick={onPlayOnline}
+          className="mt-3 w-full rounded-full border-2 border-garnet px-4 py-4 font-display text-lg font-semibold text-garnet"
+        >
+          Jogar online
         </button>
       </div>
 

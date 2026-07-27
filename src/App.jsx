@@ -6,18 +6,34 @@ import { GameScreen } from './screens/GameScreen.jsx'
 import { ResultScreen } from './screens/ResultScreen.jsx'
 import { HistoryScreen } from './screens/HistoryScreen.jsx'
 import { RulesScreen } from './screens/RulesScreen.jsx'
+import { OnlinePlayScreen } from './screens/online/OnlinePlayScreen.jsx'
+import { parseOnlineRoute } from './logic/onlineRoute.js'
 
 function App() {
   const { game, startNewGame, discardGame, goToRound, submitRoundScores } = useGameState()
   const [showHistory, setShowHistory] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [history, setHistory] = useState(() => loadHistory())
+  const [onlineActive, setOnlineActive] = useState(
+    () => parseOnlineRoute(window.location.pathname, window.location.hash).roomCode !== null,
+  )
 
   useEffect(() => {
     if (game?.status === 'finished') {
       setHistory(loadHistory())
     }
   }, [game?.status])
+
+  if (onlineActive) {
+    return (
+      <OnlinePlayScreen
+        onExit={() => {
+          window.history.pushState(null, '', '/')
+          setOnlineActive(false)
+        }}
+      />
+    )
+  }
 
   if (showRules) {
     return <RulesScreen onBack={() => setShowRules(false)} />
@@ -33,6 +49,10 @@ function App() {
         onStart={startNewGame}
         onViewHistory={() => setShowHistory(true)}
         onViewRules={() => setShowRules(true)}
+        onPlayOnline={() => {
+          window.history.pushState(null, '', '/play')
+          setOnlineActive(true)
+        }}
         hasHistory={history.length > 0}
       />
     )
