@@ -16,6 +16,7 @@
 - No accounts/login. Identity is a per-player secret token that lives only in that player's own browser URL (`/play/<code>#t=<token>`) — never shared with other players. The **room code** (no token) is what gets shared with friends.
 - No meld validation, no automatic scoring, no reconnect/disconnect handling — all explicitly out of scope per the spec (Phases 2–3).
 - All new Convex mutations must re-validate turn order / caller identity server-side; never trust client-sent state.
+- Convex's own guidelines (`convex/_generated/ai/guidelines.md`) generally steer away from `.collect()` in favor of `.take()`/pagination for tables that can grow large. Every `players`-by-room `.collect()` in this plan is on a table this app's own `joinRoom` mutation caps at 6 rows — a structurally bounded, tiny read, not the unbounded-growth case that guidance warns about — so `.collect()` stays; don't flag it as a guideline violation.
 
 ---
 
@@ -281,23 +282,27 @@ git commit -m "Adiciona logica pura de baralho e distribuicao de cartas"
 - Consumes: nothing from earlier tasks besides the schema.
 - Produces: `createRoom({ hostName }) -> { roomCode, token, playerId }`, `joinRoom({ code, name }) -> { roomCode, token, playerId }`, `getRoomState({ code }) -> RoomStateView | null`, `getMyPlayerId({ code, token }) -> Id<'players'> | null`, where `RoomStateView = { status, roundIndex, hostPlayerId, turnOrder, currentTurnIndex, hasDrawnThisTurn, discardTop, stockCount, players: [{ id, name, seatIndex, handCount }] }`.
 
-First, install the test harness:
+First, install the test harness. Convex's own testing guidelines (`convex/_generated/ai/guidelines.md`, written by the Convex CLI itself during setup) call for `convex-test` plus `@edge-runtime/vm`, with test files run under the `edge-runtime` Vitest environment and a `modules` map from `import.meta.glob` passed into `convexTest`. This project already configures Vitest's `test` block inside `vite.config.js` (environment `"node"`, used by the existing `src/**/*.test.js` files) — rather than add a separate `vitest.config.ts` that would silently override that whole-project config, every `convex/*.test.ts` file in this plan sets its environment individually via a per-file `// @vitest-environment edge-runtime` pragma comment, which Vitest supports natively and which leaves the existing frontend tests untouched.
 
-- [ ] **Step 1: Install convex-test**
+- [ ] **Step 1: Install convex-test and its edge-runtime dependency**
 
-Run: `npm install -D convex-test`
+Run: `npm install -D convex-test @edge-runtime/vm`
 
 - [ ] **Step 2: Write the failing tests**
 
 ```ts
 // convex/rooms.test.ts
+// @vitest-environment edge-runtime
+/// <reference types="vite/client" />
 import { convexTest } from 'convex-test'
 import { expect, test } from 'vitest'
 import schema from './schema'
 import { api } from './_generated/api'
 
+const modules = import.meta.glob('./**/*.ts')
+
 test('createRoom creates a room with the host as seat 0', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, token, playerId } = await t.mutation(api.rooms.createRoom, { hostName: 'Ana' })
   expect(roomCode).toHaveLength(5)
   expect(token).toBeTruthy()
@@ -309,7 +314,7 @@ test('createRoom creates a room with the host as seat 0', async () => {
 })
 
 test('joinRoom assigns incrementing seats', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode } = await t.mutation(api.rooms.createRoom, { hostName: 'Ana' })
   await t.mutation(api.rooms.joinRoom, { code: roomCode, name: 'Bruno' })
 
@@ -319,7 +324,7 @@ test('joinRoom assigns incrementing seats', async () => {
 })
 
 test('joinRoom rejects a 7th player', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode } = await t.mutation(api.rooms.createRoom, { hostName: 'P0' })
   for (let i = 1; i < 6; i++) {
     await t.mutation(api.rooms.joinRoom, { code: roomCode, name: `P${i}` })
@@ -328,12 +333,12 @@ test('joinRoom rejects a 7th player', async () => {
 })
 
 test('joinRoom rejects an unknown code', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   await expect(t.mutation(api.rooms.joinRoom, { code: 'ZZZZZ', name: 'Ana' })).rejects.toThrow()
 })
 
 test('getMyPlayerId resolves a token to its player, or null', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, token, playerId } = await t.mutation(api.rooms.createRoom, { hostName: 'Ana' })
   expect(await t.query(api.rooms.getMyPlayerId, { code: roomCode, token })).toBe(playerId)
   expect(await t.query(api.rooms.getMyPlayerId, { code: roomCode, token: 'wrong' })).toBeNull()
@@ -349,7 +354,7 @@ Expected: FAIL — `convex/rooms.ts` doesn't exist yet.
 
 ```ts
 // convex/rooms.ts
-import { mutation, query } from './_generated/server'
+import { mutation, query, MutationCtx } from './_generated/server'
 import { v, ConvexError } from 'convex/values'
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -362,12 +367,12 @@ function randomCode(length = 5) {
   return code
 }
 
-async function generateUniqueCode(ctx: any) {
+async function generateUniqueCode(ctx: MutationCtx) {
   for (let attempt = 0; attempt < 10; attempt++) {
     const code = randomCode()
     const existing = await ctx.db
       .query('rooms')
-      .withIndex('by_code', (q: any) => q.eq('code', code))
+      .withIndex('by_code', (q) => q.eq('code', code))
       .unique()
     if (!existing) return code
   }
@@ -404,7 +409,7 @@ export const createRoom = mutation({
       hand: [],
     })
 
-    await ctx.db.patch(roomId, { hostPlayerId: playerId })
+    await ctx.db.patch('rooms', roomId, { hostPlayerId: playerId })
 
     return { roomCode: code, token, playerId }
   },
@@ -523,10 +528,14 @@ git commit -m "Adiciona criacao e entrada em salas com estado publico da sala"
 
 ```ts
 // convex/game.test.ts
+// @vitest-environment edge-runtime
+/// <reference types="vite/client" />
 import { convexTest } from 'convex-test'
 import { expect, test } from 'vitest'
 import schema from './schema'
 import { api } from './_generated/api'
+
+const modules = import.meta.glob('./**/*.ts')
 
 async function createRoomWithPlayers(t: any, names: string[]) {
   const host = await t.mutation(api.rooms.createRoom, { hostName: names[0] })
@@ -538,7 +547,7 @@ async function createRoomWithPlayers(t: any, names: string[]) {
 }
 
 test('startGame deals 1 deck and 7 cards each for 2 players', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -552,7 +561,7 @@ test('startGame deals 1 deck and 7 cards each for 2 players', async () => {
 })
 
 test('startGame deals 2 decks for 4 players', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host } = await createRoomWithPlayers(t, ['A', 'B', 'C', 'D'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -561,7 +570,7 @@ test('startGame deals 2 decks for 4 players', async () => {
 })
 
 test('startGame rejects a non-host caller', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await expect(
     t.mutation(api.game.startGame, { code: roomCode, token: rest[0].token }),
@@ -569,14 +578,14 @@ test('startGame rejects a non-host caller', async () => {
 })
 
 test('getMyHand never reveals another player hand', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
   const hostHand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
   const guestHand = await t.query(api.game.getMyHand, { code: roomCode, token: rest[0].token })
-  const hostIds = new Set(hostHand.map((c: any) => c.id))
-  expect(guestHand.some((c: any) => hostIds.has(c.id))).toBe(false)
+  const hostIds = new Set(hostHand.map((c) => c.id))
+  expect(guestHand.some((c) => hostIds.has(c.id))).toBe(false)
 })
 ```
 
@@ -605,7 +614,7 @@ export const startGame = mutation({
     if (room.status !== 'lobby') throw new ConvexError('O jogo já começou.')
     if (!room.hostPlayerId) throw new ConvexError('Sala sem anfitrião.')
 
-    const host = await ctx.db.get(room.hostPlayerId)
+    const host = await ctx.db.get('players', room.hostPlayerId)
     if (!host || host.token !== token) {
       throw new ConvexError('Só o anfitrião pode começar o jogo.')
     }
@@ -626,10 +635,10 @@ export const startGame = mutation({
     const { hands, remainingDeck, discardTop } = dealHands(fullDeck, players.length, cardsPerPlayer)
 
     for (let i = 0; i < players.length; i++) {
-      await ctx.db.patch(players[i]._id, { hand: hands[i] })
+      await ctx.db.patch('players', players[i]._id, { hand: hands[i] })
     }
 
-    await ctx.db.patch(room._id, {
+    await ctx.db.patch('rooms', room._id, {
       status: 'in_progress',
       roundIndex: 0,
       numDecks,
@@ -691,7 +700,7 @@ Append to `convex/game.test.ts`:
 
 ```ts
 test('drawFromStock adds a card to hand, blocks a second draw same turn, and out-of-turn callers', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -709,7 +718,7 @@ test('drawFromStock adds a card to hand, blocks a second draw same turn, and out
 })
 
 test('discardCard requires a prior draw, then advances the turn', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -729,7 +738,7 @@ test('discardCard requires a prior draw, then advances the turn', async () => {
 })
 
 test('discarding down to zero cards ends the round instead of advancing the turn', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -755,7 +764,7 @@ test('discarding down to zero cards ends the round instead of advancing the turn
 })
 
 test('getRevealedHands only returns data to the host, and only once the round has ended', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -773,17 +782,24 @@ Expected: FAIL — the new mutations/query don't exist yet.
 
 Append to `convex/game.ts`:
 
+Update the top-of-file `./_generated/server` import to also bring in `MutationCtx`, and add a new import for the `Doc` type:
+
 ```ts
-async function loadRoomAndPlayer(ctx: any, code: string, token: string) {
+import { mutation, query, MutationCtx } from './_generated/server'
+import { Doc } from './_generated/dataModel'
+```
+
+```ts
+async function loadRoomAndPlayer(ctx: MutationCtx, code: string, token: string) {
   const room = await ctx.db
     .query('rooms')
-    .withIndex('by_code', (q: any) => q.eq('code', code.toUpperCase()))
+    .withIndex('by_code', (q) => q.eq('code', code.toUpperCase()))
     .unique()
   if (!room) throw new ConvexError('Sala não encontrada.')
 
   const player = await ctx.db
     .query('players')
-    .withIndex('by_token', (q: any) => q.eq('token', token))
+    .withIndex('by_token', (q) => q.eq('token', token))
     .unique()
   if (!player || player.roomId !== room._id) {
     throw new ConvexError('Jogador não encontrado nesta sala.')
@@ -792,7 +808,7 @@ async function loadRoomAndPlayer(ctx: any, code: string, token: string) {
   return { room, player }
 }
 
-function assertMyTurn(room: any, player: any) {
+function assertMyTurn(room: Doc<'rooms'>, player: Doc<'players'>) {
   if (room.status !== 'in_progress') throw new ConvexError('Não é possível jogar agora.')
   if (room.turnOrder[room.currentTurnIndex] !== player._id) {
     throw new ConvexError('Não é a tua vez.')
@@ -810,8 +826,8 @@ export const drawFromStock = mutation({
     }
 
     const [drawn, ...restDeck] = room.deck
-    await ctx.db.patch(player._id, { hand: [...player.hand, drawn] })
-    await ctx.db.patch(room._id, { deck: restDeck, hasDrawnThisTurn: true })
+    await ctx.db.patch('players', player._id, { hand: [...player.hand, drawn] })
+    await ctx.db.patch('rooms', room._id, { deck: restDeck, hasDrawnThisTurn: true })
   },
 })
 
@@ -823,8 +839,8 @@ export const drawFromDiscard = mutation({
     if (room.hasDrawnThisTurn) throw new ConvexError('Já tiraste uma carta esta jogada.')
     if (!room.discardTop) throw new ConvexError('Não há carta no descarte.')
 
-    await ctx.db.patch(player._id, { hand: [...player.hand, room.discardTop] })
-    await ctx.db.patch(room._id, { discardTop: null, hasDrawnThisTurn: true })
+    await ctx.db.patch('players', player._id, { hand: [...player.hand, room.discardTop] })
+    await ctx.db.patch('rooms', room._id, { discardTop: null, hasDrawnThisTurn: true })
   },
 })
 
@@ -835,20 +851,20 @@ export const discardCard = mutation({
     assertMyTurn(room, player)
     if (!room.hasDrawnThisTurn) throw new ConvexError('Tens de tirar uma carta antes de descartar.')
 
-    const cardIndex = player.hand.findIndex((c: any) => c.id === cardId)
+    const cardIndex = player.hand.findIndex((c) => c.id === cardId)
     if (cardIndex === -1) throw new ConvexError('Essa carta não está na tua mão.')
 
     const discardedCard = player.hand[cardIndex]
     const newHand = [...player.hand.slice(0, cardIndex), ...player.hand.slice(cardIndex + 1)]
-    await ctx.db.patch(player._id, { hand: newHand })
+    await ctx.db.patch('players', player._id, { hand: newHand })
 
     if (newHand.length === 0) {
-      await ctx.db.patch(room._id, { discardTop: discardedCard, status: 'round_ended' })
+      await ctx.db.patch('rooms', room._id, { discardTop: discardedCard, status: 'round_ended' })
       return
     }
 
     const nextTurnIndex = (room.currentTurnIndex + 1) % room.turnOrder.length
-    await ctx.db.patch(room._id, {
+    await ctx.db.patch('rooms', room._id, {
       discardTop: discardedCard,
       currentTurnIndex: nextTurnIndex,
       hasDrawnThisTurn: false,
@@ -865,7 +881,7 @@ export const getRevealedHands = query({
       .unique()
     if (!room || room.status !== 'round_ended' || !room.hostPlayerId) return null
 
-    const host = await ctx.db.get(room.hostPlayerId)
+    const host = await ctx.db.get('players', room.hostPlayerId)
     if (!host || host.token !== token) return null
 
     const players = await ctx.db
@@ -926,7 +942,7 @@ async function playRoundToEnd(t: any, roomCode: string, host: any, guest: any, c
 }
 
 test('startNextRound deals round 2 with 8 cards each, rejects non-host', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
   await playRoundToEnd(t, roomCode, host, rest[0], 7)
@@ -943,7 +959,7 @@ test('startNextRound deals round 2 with 8 cards each, rejects non-host', async (
 })
 
 test('startNextRound is a no-op if called again before the round ends', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
   await playRoundToEnd(t, roomCode, host, rest[0], 7)
@@ -956,7 +972,7 @@ test('startNextRound is a no-op if called again before the round ends', async ()
 })
 
 test('startNextRound after the final round marks the game finished instead of dealing', async () => {
-  const t = convexTest(schema)
+  const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
@@ -995,7 +1011,7 @@ export const startNextRound = mutation({
     if (!room) throw new ConvexError('Sala não encontrada.')
     if (!room.hostPlayerId) throw new ConvexError('Sala sem anfitrião.')
 
-    const host = await ctx.db.get(room.hostPlayerId)
+    const host = await ctx.db.get('players', room.hostPlayerId)
     if (!host || host.token !== token) {
       throw new ConvexError('Só o anfitrião pode avançar a ronda.')
     }
@@ -1005,7 +1021,7 @@ export const startNextRound = mutation({
 
     const nextRoundIndex = room.roundIndex + 1
     if (nextRoundIndex >= TOTAL_ROUNDS) {
-      await ctx.db.patch(room._id, { status: 'game_finished' })
+      await ctx.db.patch('rooms', room._id, { status: 'game_finished' })
       return
     }
 
@@ -1020,10 +1036,10 @@ export const startNextRound = mutation({
     const { hands, remainingDeck, discardTop } = dealHands(fullDeck, players.length, cardsPerPlayer)
 
     for (let i = 0; i < players.length; i++) {
-      await ctx.db.patch(players[i]._id, { hand: hands[i] })
+      await ctx.db.patch('players', players[i]._id, { hand: hands[i] })
     }
 
-    await ctx.db.patch(room._id, {
+    await ctx.db.patch('rooms', room._id, {
       status: 'in_progress',
       roundIndex: nextRoundIndex,
       deck: remainingDeck,
