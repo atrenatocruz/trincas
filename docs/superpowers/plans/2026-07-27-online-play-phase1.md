@@ -1038,12 +1038,14 @@ export const startNextRound = mutation({
       roundIndex: nextRoundIndex,
       deck: remainingDeck,
       discardTop,
-      currentTurnIndex: nextRoundIndex % players.length,
+      currentTurnIndex: 0,
       hasDrawnThisTurn: false,
     })
   },
 })
 ```
+
+Note: every round starts with seat 0 (the host), same as `startGame` — deliberately not rotating who starts each round. An earlier version of this plan rotated it (`nextRoundIndex % players.length`), but that breaks as soon as more than one round is played: the room's *current* turn after round N depends on how many discards happened during round N (an even or odd number), which this mutation has no way to know, so `nextRoundIndex % players.length` was never actually tracking "whose turn is next" — it was guessing. Round-to-round dealer rotation was never an actual requirement (dealing is automatic in this app; there's no human dealer role to rotate), so it's dropped rather than built correctly.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -1927,7 +1929,7 @@ Expected: all Convex (`convex/**/*.test.ts`) and frontend (`src/**/*.test.js`) t
 
 With `npx convex dev` and `npm run dev` running, open three browser windows (host + 2 guests), create a room, join with all three, and play a full 7-round game end to end:
 - Confirm 2 decks are used for 3 players (discard/stock counts match `108 - 3*cardsPerPlayer - 1` at the start of each round).
-- Confirm turn order rotates correctly and the starting player shifts each round (per `currentTurnIndex = roundIndex % players.length`).
+- Confirm turn order rotates correctly within a round (advancing by one seat per discard) and that the host (seat 0) always starts each new round.
 - Confirm hands are never visible to anyone but their owner at any point before a round ends.
 - Confirm the host's revealed-hands panel only ever appears on the host's own window.
 - Confirm the final `ResultScreen` shows correct totals/winner matching what was entered each round.
