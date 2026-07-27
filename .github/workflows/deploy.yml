@@ -28,6 +28,7 @@ jobs:
         env:
           GITHUB_PAGES: true
           VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
+      - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

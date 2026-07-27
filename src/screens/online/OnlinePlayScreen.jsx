@@ -6,7 +6,11 @@ import { OnlineLobbyScreen } from './OnlineLobbyScreen.jsx'
 import { OnlineGameScreen } from './OnlineGameScreen.jsx'
 
 export function OnlinePlayScreen({ onExit }) {
-  const initialRoute = parseOnlineRoute(window.location.pathname, window.location.hash)
+  const initialRoute = parseOnlineRoute(
+    window.location.pathname,
+    window.location.hash,
+    import.meta.env.BASE_URL,
+  )
   const [identity, setIdentity] = useState(
     initialRoute.roomCode && initialRoute.token
       ? { roomCode: initialRoute.roomCode, token: initialRoute.token, playerId: null }

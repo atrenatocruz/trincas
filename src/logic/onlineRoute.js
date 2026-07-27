@@ -1,16 +1,24 @@
 const ROOM_PATH_RE = /^\/play\/([A-Za-z0-9]{4,8})$/
 const TOKEN_HASH_RE = /^#t=(.+)$/
 
-export function parseOnlineRoute(pathname, hash) {
-  const pathMatch = ROOM_PATH_RE.exec(pathname)
+export function parseOnlineRoute(pathname, hash, base = '/') {
+  const relativePath = pathname.startsWith(base) ? `/${pathname.slice(base.length)}` : pathname
+  const pathMatch = ROOM_PATH_RE.exec(relativePath)
   const roomCode = pathMatch ? pathMatch[1].toUpperCase() : null
 
   const hashMatch = TOKEN_HASH_RE.exec(hash)
-  const token = hashMatch ? decodeURIComponent(hashMatch[1]) : null
+  let token = null
+  if (hashMatch) {
+    try {
+      token = decodeURIComponent(hashMatch[1])
+    } catch {
+      token = null
+    }
+  }
 
   return { roomCode, token }
 }
 
-export function buildInviteLink(origin, roomCode) {
-  return `${origin}/play/${roomCode}`
+export function buildInviteLink(origin, roomCode, base = '/') {
+  return `${origin}${base}play/${roomCode}`
 }

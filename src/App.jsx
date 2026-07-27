@@ -15,7 +15,9 @@ function App() {
   const [showRules, setShowRules] = useState(false)
   const [history, setHistory] = useState(() => loadHistory())
   const [onlineActive, setOnlineActive] = useState(
-    () => parseOnlineRoute(window.location.pathname, window.location.hash).roomCode !== null,
+    () =>
+      parseOnlineRoute(window.location.pathname, window.location.hash, import.meta.env.BASE_URL)
+        .roomCode !== null,
   )
 
   useEffect(() => {
@@ -28,7 +30,7 @@ function App() {
     return (
       <OnlinePlayScreen
         onExit={() => {
-          window.history.pushState(null, '', '/')
+          window.history.pushState(null, '', import.meta.env.BASE_URL)
           setOnlineActive(false)
         }}
       />
@@ -50,7 +52,7 @@ function App() {
         onViewHistory={() => setShowHistory(true)}
         onViewRules={() => setShowRules(true)}
         onPlayOnline={() => {
-          window.history.pushState(null, '', '/play')
+          window.history.pushState(null, '', `${import.meta.env.BASE_URL}play`)
           setOnlineActive(true)
         }}
         hasHistory={history.length > 0}

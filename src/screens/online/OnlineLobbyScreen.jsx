@@ -13,7 +13,12 @@ export function OnlineLobbyScreen({ identity, roomState, initialRoomCode, onIden
   const startGame = useMutation(api.game.startGame)
 
   function resolveIdentity(roomCode, token, playerId) {
-    window.history.replaceState(null, '', `/play/${roomCode}#t=${encodeURIComponent(token)}`)
+    const base = import.meta.env.BASE_URL
+    window.history.replaceState(
+      null,
+      '',
+      `${base}play/${roomCode}#t=${encodeURIComponent(token)}`,
+    )
     onIdentityResolved({ roomCode, token, playerId })
   }
 
@@ -84,7 +89,8 @@ export function OnlineLobbyScreen({ identity, roomState, initialRoomCode, onIden
     <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center px-6 py-10">
       <h1 className="text-center font-display text-3xl font-bold text-paper">Sala {identity.roomCode}</h1>
       <p className="mt-2 text-center font-body text-paper/70">
-        Partilha este código com os teus amigos: {buildInviteLink(window.location.origin, identity.roomCode)}
+        Partilha este código com os teus amigos:{' '}
+        {buildInviteLink(window.location.origin, identity.roomCode, import.meta.env.BASE_URL)}
       </p>
 
       <div className="mt-8 rounded-card bg-paper p-6 shadow-stack">
@@ -100,7 +106,14 @@ export function OnlineLobbyScreen({ identity, roomState, initialRoomCode, onIden
           <button
             type="button"
             disabled={!roomState || roomState.players.length < 2}
-            onClick={() => startGame({ code: identity.roomCode, token: identity.token })}
+            onClick={async () => {
+              setError('')
+              try {
+                await startGame({ code: identity.roomCode, token: identity.token })
+              } catch (err) {
+                setError(err.data ?? err.message)
+              }
+            }}
             className="mt-6 w-full rounded-full bg-garnet px-4 py-4 font-display font-semibold text-paper disabled:opacity-40"
           >
             Iniciar jogo
