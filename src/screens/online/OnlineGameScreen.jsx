@@ -1,10 +1,18 @@
+import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { PillButton } from '../../components/PillButton.jsx'
+import { ScoreEntryModal } from '../../components/ScoreEntryModal.jsx'
+import { ResultScreen } from '../ResultScreen.jsx'
+import { useOnlineScoreboard } from '../../hooks/useOnlineScoreboard.js'
 
 export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }) {
   const roomState = useQuery(api.rooms.getRoomState, { code: roomCode })
   const myHand = useQuery(api.game.getMyHand, { code: roomCode, token })
+  const revealedHands = useQuery(
+    api.game.getRevealedHands,
+    isHost ? { code: roomCode, token } : 'skip',
+  )
   const drawFromStock = useMutation(api.game.drawFromStock)
   const drawFromDiscard = useMutation(api.game.drawFromDiscard)
   const discardCard = useMutation(api.game.discardCard)
@@ -12,6 +20,27 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
 
   if (!roomState || myHand === undefined) {
     return <div className="p-6 text-center text-paper">A carregar...</div>
+  }
+
+  if (roomState.status === 'round_ended' || roomState.status === 'game_finished') {
+    if (!isHost) {
+      return (
+        <div className="p-6 text-center text-paper">
+          {roomState.status === 'round_ended'
+            ? 'Ronda terminada — o anfitrião está a registar os pontos.'
+            : 'Jogo terminado — os resultados estão no dispositivo do anfitrião.'}
+        </div>
+      )
+    }
+    return (
+      <HostRoundEndPanel
+        roomCode={roomCode}
+        token={token}
+        roomState={roomState}
+        revealedHands={revealedHands}
+        onExit={onExit}
+      />
+    )
   }
 
   const isMyTurn = roomState.turnOrder[roomState.currentTurnIndex] === myPlayerId
@@ -107,6 +136,51 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
       >
         Terminei a ronda
       </button>
+    </div>
+  )
+}
+
+function HostRoundEndPanel({ roomCode, token, roomState, revealedHands, onExit }) {
+  const playerNames = roomState.players.map((p) => p.name)
+  const { game, submitRoundScores } = useOnlineScoreboard(roomCode, playerNames)
+  const [entryOpen, setEntryOpen] = useState(true)
+  const startNextRound = useMutation(api.game.startNextRound)
+
+  if (roomState.status === 'game_finished') {
+    if (!game) return <div className="p-6 text-center text-paper">A calcular resultados...</div>
+    return <ResultScreen game={game} onNewGame={onExit} onViewHistory={onExit} onViewRules={onExit} />
+  }
+
+  if (!game || !revealedHands) {
+    return <div className="p-6 text-center text-paper">A revelar as mãos...</div>
+  }
+
+  return (
+    <div className="mx-auto min-h-svh max-w-md px-5 pb-8 pt-10">
+      <h2 className="font-display text-xl font-semibold text-paper">Mãos reveladas</h2>
+      <ul className="mt-4 space-y-2">
+        {revealedHands.map((p) => (
+          <li key={p.id} className="rounded-lg bg-paper/10 p-3 text-paper">
+            <p className="font-display font-semibold">{p.name}</p>
+            <p className="text-sm text-paper/70">
+              {p.hand.map((c) => `${c.rank}${c.suit ? ` de ${c.suit}` : ''}`).join(', ') || 'Sem cartas'}
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      {entryOpen && (
+        <ScoreEntryModal
+          game={game}
+          roundIndex={game.currentRoundIndex}
+          onCancel={() => setEntryOpen(false)}
+          onSave={(scores) => {
+            submitRoundScores(game.currentRoundIndex, scores)
+            setEntryOpen(false)
+            startNextRound({ code: roomCode, token })
+          }}
+        />
+      )}
     </div>
   )
 }
