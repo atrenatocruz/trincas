@@ -19,10 +19,12 @@
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "autoprefixer": "^10.5.4",
+    "convex-test": "^0.0.54",
     "oxlint": "^1.71.0",
     "postcss": "^8.5.23",
     "sharp": "^0.35.3",
