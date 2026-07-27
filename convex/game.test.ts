@@ -58,3 +58,77 @@ test('getMyHand never reveals another player hand', async () => {
   const hostIds = new Set(hostHand.map((c) => c.id))
   expect(guestHand.some((c) => hostIds.has(c.id))).toBe(false)
 })
+
+test('drawFromStock adds a card to hand, blocks a second draw same turn, and out-of-turn callers', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+
+  await expect(
+    t.mutation(api.game.drawFromStock, { code: roomCode, token: rest[0].token }),
+  ).rejects.toThrow() // not their turn
+
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  const hand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
+  expect(hand).toHaveLength(8)
+
+  await expect(
+    t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token }),
+  ).rejects.toThrow() // already drawn this turn
+})
+
+test('discardCard requires a prior draw, then advances the turn', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+
+  const beforeDraw = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
+  await expect(
+    t.mutation(api.game.discardCard, { code: roomCode, token: host.token, cardId: beforeDraw[0].id }),
+  ).rejects.toThrow() // must draw first
+
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  const afterDraw = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
+  await t.mutation(api.game.discardCard, { code: roomCode, token: host.token, cardId: afterDraw[0].id })
+
+  const state = await t.query(api.rooms.getRoomState, { code: roomCode })
+  expect(state.currentTurnIndex).toBe(1)
+  expect(state.hasDrawnThisTurn).toBe(false)
+  expect(state.discardTop.id).toBe(afterDraw[0].id)
+})
+
+test('declareRoundEnd requires a prior draw and requires it be the caller turn, then ends the round', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+
+  await expect(
+    t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token }),
+  ).rejects.toThrow() // must draw first
+
+  await expect(
+    t.mutation(api.game.declareRoundEnd, { code: roomCode, token: rest[0].token }),
+  ).rejects.toThrow() // not their turn
+
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token })
+
+  const state = await t.query(api.rooms.getRoomState, { code: roomCode })
+  expect(state.status).toBe('round_ended')
+})
+
+test('getRevealedHands only returns data to the host, and only once the round has ended', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+
+  expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: host.token })).toBeNull()
+  expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: rest[0].token })).toBeNull()
+
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token })
+
+  const revealed = await t.query(api.game.getRevealedHands, { code: roomCode, token: host.token })
+  expect(revealed.map((p) => p.name)).toEqual(['Ana', 'Bruno'])
+  expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: rest[0].token })).toBeNull()
+})
