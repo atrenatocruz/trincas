@@ -3,6 +3,7 @@ import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { parseOnlineRoute } from '../../logic/onlineRoute.js'
 import { OnlineLobbyScreen } from './OnlineLobbyScreen.jsx'
+import { OnlineGameScreen } from './OnlineGameScreen.jsx'
 
 export function OnlinePlayScreen({ onExit }) {
   const initialRoute = parseOnlineRoute(window.location.pathname, window.location.hash)
@@ -40,6 +41,13 @@ export function OnlinePlayScreen({ onExit }) {
     )
   }
 
-  // OnlineGameScreen is wired in here in Task 9.
-  return <div className="p-6 text-center text-paper">Jogo a começar...</div>
+  return (
+    <OnlineGameScreen
+      roomCode={effectiveIdentity.roomCode}
+      token={effectiveIdentity.token}
+      myPlayerId={effectiveIdentity.playerId}
+      isHost={roomState.hostPlayerId === effectiveIdentity.playerId}
+      onExit={onExit}
+    />
+  )
 }
