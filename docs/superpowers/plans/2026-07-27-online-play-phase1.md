@@ -691,8 +691,8 @@ git commit -m "Adiciona distribuicao inicial de cartas e consulta da mao de cada
 - Modify: `convex/game.test.ts` (add tests)
 
 **Interfaces:**
-- Produces: `drawFromStock({ code, token }) -> void`, `drawFromDiscard({ code, token }) -> void`, `discardCard({ code, token, cardId }) -> void`, `getRevealedHands({ code, token }) -> { id, name, hand }[] | null`.
-- Note: reaching an empty hand via `discardCard` is how a round ends — there is no separate "declare" action; the discard mutation itself flips `room.status` to `"round_ended"` when the discarding player's hand becomes empty, instead of advancing the turn.
+- Produces: `drawFromStock({ code, token }) -> void`, `drawFromDiscard({ code, token }) -> void`, `discardCard({ code, token, cardId }) -> void`, `declareRoundEnd({ code, token }) -> void`, `getRevealedHands({ code, token }) -> { id, name, hand }[] | null`.
+- Note: a hand can never actually reach zero cards through `drawFromStock`/`drawFromDiscard` + `discardCard` alone — drawing adds one card and discarding removes one, so hand size is invariant across ordinary turns (melds, which would shrink it, are entirely manual and untracked in Phase 1 — see the design spec). Round-end is therefore always an explicit, separate self-declaration: on your turn, once you've drawn, you may call `declareRoundEnd` *instead of* `discardCard` to end the round. The server enforces turn order and the same "must have drawn" precondition as discarding, but — since it has no concept of melds — cannot and does not verify your hand is actually empty; it trusts the declaration, exactly as local play trusts whatever a player reports.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -737,27 +737,21 @@ test('discardCard requires a prior draw, then advances the turn', async () => {
   expect(state.discardTop.id).toBe(afterDraw[0].id)
 })
 
-test('discarding down to zero cards ends the round instead of advancing the turn', async () => {
+test('declareRoundEnd requires a prior draw and requires it be the caller turn, then ends the round', async () => {
   const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
-  // Draw and discard down to 0 for the host, one card at a time.
-  for (let i = 0; i < 8; i++) {
-    await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
-    const hand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
-    await t.mutation(api.game.discardCard, { code: roomCode, token: host.token, cardId: hand[0].id })
-    if (i < 7) {
-      // it becomes Bruno's turn; draw+discard so it's the host's turn again
-      await t.mutation(api.game.drawFromStock, { code: roomCode, token: rest[0].token })
-      const guestHand = await t.query(api.game.getMyHand, { code: roomCode, token: rest[0].token })
-      await t.mutation(api.game.discardCard, {
-        code: roomCode,
-        token: rest[0].token,
-        cardId: guestHand[0].id,
-      })
-    }
-  }
+  await expect(
+    t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token }),
+  ).rejects.toThrow() // must draw first
+
+  await expect(
+    t.mutation(api.game.declareRoundEnd, { code: roomCode, token: rest[0].token }),
+  ).rejects.toThrow() // not their turn
+
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token })
 
   const state = await t.query(api.rooms.getRoomState, { code: roomCode })
   expect(state.status).toBe('round_ended')
@@ -769,6 +763,13 @@ test('getRevealedHands only returns data to the host, and only once the round ha
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
   expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: host.token })).toBeNull()
+  expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: rest[0].token })).toBeNull()
+
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token })
+
+  const revealed = await t.query(api.game.getRevealedHands, { code: roomCode, token: host.token })
+  expect(revealed.map((p) => p.name)).toEqual(['Ana', 'Bruno'])
   expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: rest[0].token })).toBeNull()
 })
 ```
@@ -858,17 +859,23 @@ export const discardCard = mutation({
     const newHand = [...player.hand.slice(0, cardIndex), ...player.hand.slice(cardIndex + 1)]
     await ctx.db.patch('players', player._id, { hand: newHand })
 
-    if (newHand.length === 0) {
-      await ctx.db.patch('rooms', room._id, { discardTop: discardedCard, status: 'round_ended' })
-      return
-    }
-
     const nextTurnIndex = (room.currentTurnIndex + 1) % room.turnOrder.length
     await ctx.db.patch('rooms', room._id, {
       discardTop: discardedCard,
       currentTurnIndex: nextTurnIndex,
       hasDrawnThisTurn: false,
     })
+  },
+})
+
+export const declareRoundEnd = mutation({
+  args: { code: v.string(), token: v.string() },
+  handler: async (ctx, { code, token }) => {
+    const { room, player } = await loadRoomAndPlayer(ctx, code, token)
+    assertMyTurn(room, player)
+    if (!room.hasDrawnThisTurn) throw new ConvexError('Tens de tirar uma carta antes de terminar a ronda.')
+
+    await ctx.db.patch('rooms', room._id, { status: 'round_ended' })
   },
 })
 
@@ -904,7 +911,7 @@ Expected: PASS (8 tests total in this file)
 
 ```bash
 git add convex/game.ts convex/game.test.ts
-git commit -m "Adiciona tirar/descartar cartas com deteccao de fim de ronda e revelacao de maos"
+git commit -m "Adiciona tirar/descartar cartas, fim de ronda auto-declarado e revelacao de maos"
 ```
 
 ---
@@ -924,28 +931,16 @@ git commit -m "Adiciona tirar/descartar cartas com deteccao de fim de ronda e re
 Append to `convex/game.test.ts`:
 
 ```ts
-async function playRoundToEnd(t: any, roomCode: string, host: any, guest: any, cardsThisRound: number) {
-  for (let i = 0; i < cardsThisRound; i++) {
-    await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
-    const hand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
-    await t.mutation(api.game.discardCard, { code: roomCode, token: host.token, cardId: hand[0].id })
-    if (i < cardsThisRound - 1) {
-      await t.mutation(api.game.drawFromStock, { code: roomCode, token: guest.token })
-      const guestHand = await t.query(api.game.getMyHand, { code: roomCode, token: guest.token })
-      await t.mutation(api.game.discardCard, {
-        code: roomCode,
-        token: guest.token,
-        cardId: guestHand[0].id,
-      })
-    }
-  }
+async function endRoundViaHost(t: any, roomCode: string, host: any) {
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token })
 }
 
 test('startNextRound deals round 2 with 8 cards each, rejects non-host', async () => {
   const t = convexTest(schema, modules)
   const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
-  await playRoundToEnd(t, roomCode, host, rest[0], 7)
+  await endRoundViaHost(t, roomCode, host)
 
   await expect(
     t.mutation(api.game.startNextRound, { code: roomCode, token: rest[0].token }),
@@ -960,9 +955,9 @@ test('startNextRound deals round 2 with 8 cards each, rejects non-host', async (
 
 test('startNextRound is a no-op if called again before the round ends', async () => {
   const t = convexTest(schema, modules)
-  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
-  await playRoundToEnd(t, roomCode, host, rest[0], 7)
+  await endRoundViaHost(t, roomCode, host)
   await t.mutation(api.game.startNextRound, { code: roomCode, token: host.token })
 
   const before = await t.query(api.rooms.getRoomState, { code: roomCode })
@@ -973,12 +968,11 @@ test('startNextRound is a no-op if called again before the round ends', async ()
 
 test('startNextRound after the final round marks the game finished instead of dealing', async () => {
   const t = convexTest(schema, modules)
-  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
 
-  const cardsByRound = [7, 8, 9, 10, 11, 12, 13]
   for (let round = 0; round < 7; round++) {
-    await playRoundToEnd(t, roomCode, host, rest[0], cardsByRound[round])
+    await endRoundViaHost(t, roomCode, host)
     await t.mutation(api.game.startNextRound, { code: roomCode, token: host.token })
   }
 
@@ -1496,6 +1490,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   const drawFromStock = useMutation(api.game.drawFromStock)
   const drawFromDiscard = useMutation(api.game.drawFromDiscard)
   const discardCard = useMutation(api.game.discardCard)
+  const declareRoundEnd = useMutation(api.game.declareRoundEnd)
 
   if (!roomState || myHand === undefined) {
     return <div className="p-6 text-center text-paper">A carregar...</div>
@@ -1517,6 +1512,14 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   async function handleDiscard(cardId) {
     try {
       await discardCard({ code: roomCode, token, cardId })
+    } catch (err) {
+      window.alert(err.data ?? err.message)
+    }
+  }
+
+  async function handleDeclareRoundEnd() {
+    try {
+      await declareRoundEnd({ code: roomCode, token })
     } catch (err) {
       window.alert(err.data ?? err.message)
     }
@@ -1577,10 +1580,21 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
           ))}
         </div>
       </div>
+
+      <button
+        type="button"
+        disabled={!canDiscard}
+        onClick={handleDeclareRoundEnd}
+        className="mt-6 w-full rounded-full border-2 border-garnet px-4 py-3 font-display font-semibold text-garnet disabled:opacity-40"
+      >
+        Terminei a ronda
+      </button>
     </div>
   )
 }
 ```
+
+Note: `declareRoundEnd` is enabled under the exact same condition as discarding (`canDiscard`) because it's a genuine alternative to `discardCard` on your turn, not a follow-up to it — per Task 5, a hand can never actually reach zero through drawing and discarding alone, so this button is how a player who has finished melding (tracked off-app) actually signals it.
 
 - [ ] **Step 2: Render it from the orchestrator**
 
@@ -1886,7 +1900,7 @@ function HostRoundEndPanel({ roomCode, token, roomState, revealedHands, onExit }
 - [ ] **Step 7: Manual verification**
 
 Continuing from Task 9's two-window session:
-1. Play the host's hand down to zero cards (repeatedly draw-then-discard, choosing to discard your last card once your hand is small — since there's no meld validation yet in Phase 1, any card can be discarded at any time). Once your hand hits zero, your window should show the "Mãos reveladas" panel with a `ScoreEntryModal` pre-opened, while the guest window shows "Ronda terminada — o anfitrião está a registar os pontos."
+1. On the host's turn, draw a card, then tap "Terminei a ronda" instead of discarding (a hand can never actually reach zero cards through drawing and discarding alone — see Task 5 — so this button is how going out is declared in Phase 1). Your window should immediately show the "Mãos reveladas" panel with a `ScoreEntryModal` pre-opened, while the guest window shows "Ronda terminada — o anfitrião está a registar os pontos."
 2. Enter valid scores (exactly one 0) in the host window and save — the guest window should transition back to a normal game board for round 2 with 8 cards each within about a second.
 3. Repeat through round 7; after the final round's scores are saved, the host window should show the existing `ResultScreen` with the winner banner and full score table, while the guest window shows "Jogo terminado — os resultados estão no dispositivo do anfitrião."
 4. Confirm a new entry appears in "Ver histórico" from the local pass-and-play `SetupScreen` on the host's browser (it uses the same `appendToHistory`/`loadHistory` as local games).
