@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { PillButton } from '../../components/PillButton.jsx'
+import { PlayingCard } from '../../components/PlayingCard.jsx'
 import { ScoreEntryModal } from '../../components/ScoreEntryModal.jsx'
 import { ResultScreen } from '../ResultScreen.jsx'
 import { useOnlineScoreboard } from '../../hooks/useOnlineScoreboard.js'
@@ -95,22 +96,28 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
         <PillButton disabled>{isMyTurn ? 'A tua vez' : 'Aguarda a tua vez'}</PillButton>
       </header>
 
-      <div className="mt-6 flex items-center justify-center gap-6">
+      <div className="mt-6 flex items-center justify-center gap-8">
         <button
           type="button"
           disabled={!canDraw}
           onClick={() => handleDraw('stock')}
-          className="rounded-card bg-ink px-6 py-8 font-display text-paper disabled:opacity-40"
+          className="flex flex-col items-center gap-1 disabled:opacity-40"
         >
-          Baralho ({roomState.stockCount})
+          <PlayingCard faceDown className="w-24" />
+          <span className="font-display text-sm text-paper">Baralho ({roomState.stockCount})</span>
         </button>
         <button
           type="button"
           disabled={!canDraw || !roomState.discardTop}
           onClick={() => handleDraw('discard')}
-          className="rounded-card bg-paper px-6 py-8 font-display text-ink disabled:opacity-40"
+          className="flex flex-col items-center gap-1 disabled:opacity-40"
         >
-          {roomState.discardTop ? roomState.discardTop.rank : 'Descarte vazio'}
+          {roomState.discardTop ? (
+            <PlayingCard card={roomState.discardTop} className="w-24" />
+          ) : (
+            <div className="aspect-[5/7] w-24 rounded-md border-2 border-dashed border-paper/30" />
+          )}
+          <span className="font-display text-sm text-paper">Descarte</span>
         </button>
       </div>
 
@@ -120,7 +127,10 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
           .map((p) => (
             <div key={p.id} className="rounded-lg bg-paper/10 p-3 text-center text-paper">
               <p className="font-display font-semibold">{p.name}</p>
-              <p className="text-sm text-paper/70">{p.handCount} cartas</p>
+              <div className="mt-1 flex items-center justify-center">
+                <PlayingCard faceDown className="w-8" />
+                <span className="ml-2 text-sm text-paper/70">{p.handCount} cartas</span>
+              </div>
             </div>
           ))}
       </div>
@@ -134,10 +144,9 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
               type="button"
               disabled={!canDiscard}
               onClick={() => handleDiscard(card.id)}
-              className="rounded-lg bg-paper px-3 py-4 font-display text-ink disabled:opacity-60"
+              className="disabled:opacity-60"
             >
-              {card.rank}
-              {card.suit ? ` de ${card.suit}` : ''}
+              <PlayingCard card={card} className="w-16" />
             </button>
           ))}
         </div>
@@ -177,9 +186,15 @@ function HostRoundEndPanel({ roomCode, token, roomState, revealedHands, onExit }
         {revealedHands.map((p) => (
           <li key={p.id} className="rounded-lg bg-paper/10 p-3 text-paper">
             <p className="font-display font-semibold">{p.name}</p>
-            <p className="text-sm text-paper/70">
-              {p.hand.map((c) => `${c.rank}${c.suit ? ` de ${c.suit}` : ''}`).join(', ') || 'Sem cartas'}
-            </p>
+            {p.hand.length === 0 ? (
+              <p className="mt-1 text-sm text-paper/70">Sem cartas</p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {p.hand.map((c) => (
+                  <PlayingCard key={c.id} card={c} className="w-10" />
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ul>
