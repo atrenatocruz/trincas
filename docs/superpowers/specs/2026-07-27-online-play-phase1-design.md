@@ -28,16 +28,17 @@ This is a large project, so it is split into three phases, each independently pl
   - `Card = { id: nanoid, rank, suit | null }` — a per-card unique id (not just rank+suit) so React lists and two-deck duplicates both work cleanly.
 - All state changes are **Convex mutations** (create room, join, start/deal, draw, discard, declare round end) — the only way to write data. Each mutation re-validates turn order and card ownership server-side before mutating, and Convex mutations are transactional, so two clients cannot race the same draw.
 - All reads are **Convex queries**, which are reactive by default (React's `useQuery` hook re-renders on change — no separate realtime-channel wiring needed):
-  - `getRoomState(roomCode)` — public info only: whose turn it is, discard pile top card, other players' hand *counts* (not contents), round index.
+  - `getRoomState(roomCode)` — public info only: whose turn it is, discard pile top card, other players' hand *counts* (not contents), round index, room status (`"lobby" | "in_progress" | "round_ended"`), and which player id is the scorekeeper (the room's creator/host).
   - `getMyHand(roomCode, token)` — returns the calling player's own hand; the function simply never includes other players' hands in the result, so there is no separate access-control layer to maintain.
+  - `getRevealedHands(roomCode, token)` — only returns data when `token` matches the scorekeeper's own token AND `room.status === "round_ended"`; otherwise returns nothing. Returns every player's id, name, and final hand for that round, letting the scorekeeper's client tally scores exactly as a human would with revealed physical cards at the end of a local round.
 
 ## Screen / UX flow
 
 1. `SetupScreen` gains a "Jogar Online" button next to the existing "Começar jogo" button.
 2. New lobby flow: **create** a room (enter your name → get a room code and your personal join link, which embeds your token) or **join** one (enter code + name → get your own personal link). A waiting-room view lists joined players reactively; the host starts the game once 2–6 players have joined.
 3. `OnlineGameScreen`: shows your own hand, the discard pile's top card, other players as avatars with hand-count only, a whose-turn indicator, and draw (stock or discard) / discard actions that are only enabled on your turn and only once per turn.
-4. When your hand reaches zero cards, you tap "Terminei a ronda"; the server confirms this before accepting. This opens the existing `ScoreEntryModal` for all players to enter round scores exactly as in local play, then either deals the next round or shows `ResultScreen` after round 7.
-5. History: unchanged — each participant's own device calls the existing `appendToHistory` at game end, same as local play today. No server-side game history in Phase 1.
+4. When your hand reaches zero cards, you tap "Terminei a ronda"; the server confirms this before accepting, sets the room to `"round_ended"`, and — since hands are hidden from other players by design — reveals every player's final hand for that round via a `getRevealedHands` query, but **only to the designated scorekeeper device** (the room host, exactly mirroring today's single-device local play, where one person tallies scores for the whole table). The scorekeeper's client uses those revealed hands to open the existing `ScoreEntryModal` and enter scores for everyone; other players just see cards/turns and have no scoreboard UI in Phase 1.
+5. Once scores are saved, the scorekeeper's device calls a `startNextRound` mutation (idempotent/guarded so redundant calls are harmless) to deal the next round, or — after round 7 — the scorekeeper's device shows `ResultScreen` exactly as in local play, calling the existing `appendToHistory`. No server-side game/score history in Phase 1; the scoreboard lives only on the scorekeeper's device, same as today.
 
 ## Error handling
 
