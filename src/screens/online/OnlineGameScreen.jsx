@@ -22,6 +22,21 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
     return <div className="p-6 text-center text-paper">A carregar...</div>
   }
 
+  if (myHand === null) {
+    return (
+      <div className="p-6 text-center text-paper">
+        <p>Não encontrámos o teu lugar nesta sala.</p>
+        <button
+          type="button"
+          onClick={onExit}
+          className="mt-4 rounded-full border-2 border-paper px-4 py-3 font-display font-semibold text-paper"
+        >
+          Sair
+        </button>
+      </div>
+    )
+  }
+
   if (roomState.status === 'round_ended' || roomState.status === 'game_finished') {
     if (!isHost) {
       return (
@@ -169,15 +184,29 @@ function HostRoundEndPanel({ roomCode, token, roomState, revealedHands, onExit }
         ))}
       </ul>
 
+      {!entryOpen && (
+        <button
+          type="button"
+          onClick={() => setEntryOpen(true)}
+          className="mt-6 w-full rounded-full bg-garnet px-4 py-4 font-display font-semibold text-paper"
+        >
+          Registar pontos
+        </button>
+      )}
+
       {entryOpen && (
         <ScoreEntryModal
           game={game}
-          roundIndex={game.currentRoundIndex}
+          roundIndex={roomState.roundIndex}
           onCancel={() => setEntryOpen(false)}
-          onSave={(scores) => {
-            submitRoundScores(game.currentRoundIndex, scores)
+          onSave={async (scores) => {
+            submitRoundScores(roomState.roundIndex, scores)
             setEntryOpen(false)
-            startNextRound({ code: roomCode, token })
+            try {
+              await startNextRound({ code: roomCode, token })
+            } catch (err) {
+              window.alert(err.data ?? err.message)
+            }
           }}
         />
       )}
