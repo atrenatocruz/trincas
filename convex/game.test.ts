@@ -132,3 +132,52 @@ test('getRevealedHands only returns data to the host, and only once the round ha
   expect(revealed.map((p) => p.name)).toEqual(['Ana', 'Bruno'])
   expect(await t.query(api.game.getRevealedHands, { code: roomCode, token: rest[0].token })).toBeNull()
 })
+
+async function endRoundViaHost(t: any, roomCode: string, host: any) {
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.declareRoundEnd, { code: roomCode, token: host.token })
+}
+
+test('startNextRound deals round 2 with 8 cards each, rejects non-host', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+  await endRoundViaHost(t, roomCode, host)
+
+  await expect(
+    t.mutation(api.game.startNextRound, { code: roomCode, token: rest[0].token }),
+  ).rejects.toThrow()
+
+  await t.mutation(api.game.startNextRound, { code: roomCode, token: host.token })
+  const state = await t.query(api.rooms.getRoomState, { code: roomCode })
+  expect(state.status).toBe('in_progress')
+  expect(state.roundIndex).toBe(1)
+  expect(state.players.every((p) => p.handCount === 8)).toBe(true)
+})
+
+test('startNextRound is a no-op if called again before the round ends', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+  await endRoundViaHost(t, roomCode, host)
+  await t.mutation(api.game.startNextRound, { code: roomCode, token: host.token })
+
+  const before = await t.query(api.rooms.getRoomState, { code: roomCode })
+  await t.mutation(api.game.startNextRound, { code: roomCode, token: host.token }) // status is in_progress now
+  const after = await t.query(api.rooms.getRoomState, { code: roomCode })
+  expect(after.roundIndex).toBe(before.roundIndex)
+})
+
+test('startNextRound after the final round marks the game finished instead of dealing', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+
+  for (let round = 0; round < 7; round++) {
+    await endRoundViaHost(t, roomCode, host)
+    await t.mutation(api.game.startNextRound, { code: roomCode, token: host.token })
+  }
+
+  const state = await t.query(api.rooms.getRoomState, { code: roomCode })
+  expect(state.status).toBe('game_finished')
+})

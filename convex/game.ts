@@ -3,7 +3,7 @@ import { mutation, query, MutationCtx } from './_generated/server'
 import { Doc } from './_generated/dataModel'
 import { v, ConvexError } from 'convex/values'
 import { buildDeck, shuffle, deriveNumDecks, dealHands } from './lib/deck'
-import { CARDS_DEALT_BY_ROUND } from './lib/rounds'
+import { CARDS_DEALT_BY_ROUND, TOTAL_ROUNDS } from './lib/rounds'
 
 export const startGame = mutation({
   args: { code: v.string(), token: v.string() },
@@ -178,5 +178,54 @@ export const getRevealedHands = query({
     players.sort((a, b) => a.seatIndex - b.seatIndex)
 
     return players.map((p) => ({ id: p._id, name: p.name, hand: p.hand }))
+  },
+})
+
+export const startNextRound = mutation({
+  args: { code: v.string(), token: v.string() },
+  handler: async (ctx, { code, token }) => {
+    const room = await ctx.db
+      .query('rooms')
+      .withIndex('by_code', (q) => q.eq('code', code.toUpperCase()))
+      .unique()
+    if (!room) throw new ConvexError('Sala não encontrada.')
+    if (!room.hostPlayerId) throw new ConvexError('Sala sem anfitrião.')
+
+    const host = await ctx.db.get('players', room.hostPlayerId)
+    if (!host || host.token !== token) {
+      throw new ConvexError('Só o anfitrião pode avançar a ronda.')
+    }
+    if (room.status !== 'round_ended') {
+      return // já avançou (chamada redundante) — nada a fazer
+    }
+
+    const nextRoundIndex = room.roundIndex + 1
+    if (nextRoundIndex >= TOTAL_ROUNDS) {
+      await ctx.db.patch('rooms', room._id, { status: 'game_finished' })
+      return
+    }
+
+    const players = await ctx.db
+      .query('players')
+      .withIndex('by_room', (q) => q.eq('roomId', room._id))
+      .collect()
+    players.sort((a, b) => a.seatIndex - b.seatIndex)
+
+    const fullDeck = shuffle(buildDeck(room.numDecks))
+    const cardsPerPlayer = CARDS_DEALT_BY_ROUND[nextRoundIndex]
+    const { hands, remainingDeck, discardTop } = dealHands(fullDeck, players.length, cardsPerPlayer)
+
+    for (let i = 0; i < players.length; i++) {
+      await ctx.db.patch('players', players[i]._id, { hand: hands[i] })
+    }
+
+    await ctx.db.patch('rooms', room._id, {
+      status: 'in_progress',
+      roundIndex: nextRoundIndex,
+      deck: remainingDeck,
+      discardTop,
+      currentTurnIndex: 0,
+      hasDrawnThisTurn: false,
+    })
   },
 })
