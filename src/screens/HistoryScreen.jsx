@@ -1,16 +1,16 @@
 import { computeStandings, getWinners } from '../logic/scoring.js'
-import { PillButton } from '../components/PillButton.jsx'
+import { BackButton } from '../components/BackButton.jsx'
 
 export function HistoryScreen({ history, onBack }) {
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 py-10">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold text-paper">Histórico</h1>
-        <PillButton onClick={onBack}>Voltar</PillButton>
-      </div>
+    <div className="mx-auto min-h-svh max-w-md px-5 pb-10 pt-6">
+      <BackButton onClick={onBack}>Voltar</BackButton>
+      <h1 className="mt-5 font-display text-3xl font-bold text-paper">Histórico</h1>
 
       {history.length === 0 ? (
-        <p className="mt-8 font-body text-paper/70">Ainda não há jogos terminados.</p>
+        <p className="mt-6 font-body text-paper/70">
+          Os jogos que marcares neste telemóvel aparecem aqui quando terminarem.
+        </p>
       ) : (
         <ul className="mt-6 space-y-4">
           {history.map((game) => {

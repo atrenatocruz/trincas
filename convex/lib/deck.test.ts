@@ -20,9 +20,15 @@ describe('deriveNumDecks', () => {
     expect(deriveNumDecks(2)).toBe(1)
   })
 
-  test('3 to 6 players use 2 decks', () => {
+  test('3 to 5 players use 2 decks, 6 players use 3', () => {
     expect(deriveNumDecks(3)).toBe(2)
-    expect(deriveNumDecks(6)).toBe(2)
+    expect(deriveNumDecks(5)).toBe(2)
+    expect(deriveNumDecks(6)).toBe(3)
+    expect(buildDeck(2).filter((c) => c.rank === 'JOKER')).toHaveLength(4)
+    const three = buildDeck(3)
+    expect(three).toHaveLength(162)
+    expect(three.filter((c) => c.rank === 'JOKER')).toHaveLength(6)
+    expect(new Set(three.map((c) => c.id)).size).toBe(162)
   })
 
   test('throws outside 2-6 players', () => {

@@ -1,6 +1,17 @@
 // convex/rooms.ts
-import { mutation, query, MutationCtx } from './_generated/server'
+import { mutation, query, MutationCtx, QueryCtx } from './_generated/server'
+import type { Doc } from './_generated/dataModel'
 import { v, ConvexError } from 'convex/values'
+import { getAuthUserId } from '@convex-dev/auth/server'
+
+/** Com sessão iniciada, o nome vem do perfil; sem sessão, é preciso escrever um. */
+async function resolveSeatIdentity(ctx: MutationCtx, typedName: string | undefined) {
+  const userId = await getAuthUserId(ctx)
+  const user = userId ? await ctx.db.get('users', userId) : null
+  const name = (user?.name ?? typedName ?? '').trim()
+  if (!name) throw new ConvexError('É preciso um nome.')
+  return { userId: user?._id, name }
+}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -25,10 +36,9 @@ async function generateUniqueCode(ctx: MutationCtx) {
 }
 
 export const createRoom = mutation({
-  args: { hostName: v.string() },
-  handler: async (ctx, { hostName }) => {
-    const name = hostName.trim()
-    if (!name) throw new ConvexError('É preciso um nome.')
+  args: { hostName: v.optional(v.string()), isPublic: v.optional(v.boolean()) },
+  handler: async (ctx, { hostName, isPublic = true }) => {
+    const { userId, name } = await resolveSeatIdentity(ctx, hostName)
 
     const code = await generateUniqueCode(ctx)
     const token = crypto.randomUUID()
@@ -44,6 +54,7 @@ export const createRoom = mutation({
       currentTurnIndex: 0,
       hasDrawnThisTurn: false,
       hostPlayerId: null,
+      isPublic,
     })
 
     const playerId = await ctx.db.insert('players', {
@@ -52,6 +63,7 @@ export const createRoom = mutation({
       token,
       seatIndex: 0,
       hand: [],
+      ...(userId ? { userId } : {}),
     })
 
     await ctx.db.patch('rooms', roomId, { hostPlayerId: playerId })
@@ -61,31 +73,36 @@ export const createRoom = mutation({
 })
 
 export const joinRoom = mutation({
-  args: { code: v.string(), name: v.string() },
+  args: { code: v.string(), name: v.optional(v.string()) },
   handler: async (ctx, { code, name }) => {
-    const trimmedName = name.trim()
-    if (!trimmedName) throw new ConvexError('É preciso um nome.')
+    const { userId, name: seatName } = await resolveSeatIdentity(ctx, name)
 
     const room = await ctx.db
       .query('rooms')
-      .withIndex('by_code', (q) => q.eq('code', code.toUpperCase()))
+      .withIndex('by_code', (q) => q.eq('code', code.trim().toUpperCase()))
       .unique()
     if (!room) throw new ConvexError('Sala não encontrada.')
-    if (room.status !== 'lobby') throw new ConvexError('Este jogo já começou.')
 
     const players = await ctx.db
       .query('players')
       .withIndex('by_room', (q) => q.eq('roomId', room._id))
       .collect()
+
+    // Quem tem conta e já está na sala recupera o lugar (mesmo sem o link pessoal).
+    const mine = userId ? players.find((p) => p.userId === userId) : undefined
+    if (mine) return { roomCode: room.code, token: mine.token, playerId: mine._id }
+
+    if (room.status !== 'lobby') throw new ConvexError('Este jogo já começou.')
     if (players.length >= 6) throw new ConvexError('Sala cheia (máximo 6 jogadores).')
 
     const token = crypto.randomUUID()
     const playerId = await ctx.db.insert('players', {
       roomId: room._id,
-      name: trimmedName,
+      name: seatName,
       token,
       seatIndex: players.length,
       hand: [],
+      ...(userId ? { userId } : {}),
     })
 
     return { roomCode: room.code, token, playerId }
@@ -114,14 +131,30 @@ export const getRoomState = query({
       turnOrder: room.turnOrder,
       currentTurnIndex: room.currentTurnIndex,
       hasDrawnThisTurn: room.hasDrawnThisTurn,
+      openedThisTurn: room.openedThisTurn ?? false,
       discardTop: room.discardTop,
-      stockCount: room.deck.length,
-      players: players.map((p) => ({
-        id: p._id,
-        name: p.name,
-        seatIndex: p.seatIndex,
-        handCount: p.hand.length,
-      })),
+      stockCount: room.deck.length + (room.deck.length === 0 ? (room.discardPile ?? []).length : 0),
+      melds: room.melds ?? [],
+      roundWinnerId: room.roundWinnerId ?? null,
+      discardTopOwnerId: room.discardTopOwnerId ?? null,
+      claimOpen: room.claimOpen ?? false,
+      claims: room.claims ?? [],
+      lastClaim: room.lastClaim ?? null,
+      isPublic: room.isPublic ?? false,
+      players: await Promise.all(
+        players.map(async (p) => {
+          const user = p.userId ? await ctx.db.get('users', p.userId) : null
+          return {
+            id: p._id,
+            name: p.name,
+            seatIndex: p.seatIndex,
+            handCount: p.hand.length,
+            hasOpened: p.hasOpened ?? false,
+            total: (p.scores ?? []).reduce((a, b) => a + b, 0),
+            imageUrl: user?.imageId ? await ctx.storage.getUrl(user.imageId) : null,
+          }
+        }),
+      ),
     }
   },
 })
@@ -141,5 +174,120 @@ export const getMyPlayerId = query({
       .unique()
     if (!player || player.roomId !== room._id) return null
     return player._id
+  },
+})
+
+const LIST_LIMIT = 20
+
+/** Resumo de uma sala para as listas do "Jogar online". */
+async function roomSummary(ctx: QueryCtx, room: Doc<'rooms'>) {
+  const players = await ctx.db
+    .query('players')
+    .withIndex('by_room', (q) => q.eq('roomId', room._id))
+    .collect()
+  const host = players.find((p) => p._id === room.hostPlayerId)
+  return {
+    code: room.code,
+    status: room.status,
+    roundIndex: room.roundIndex,
+    hostName: host?.name ?? '…',
+    playerCount: players.length,
+    playerNames: players.map((p) => p.name),
+    createdAt: room._creationTime,
+  }
+}
+
+/**
+ * Listas do ecrã "Jogar online": salas públicas à espera, jogos públicos a decorrer
+ * e (com sessão) os meus jogos por acabar.
+ */
+export const listRooms = query({
+  args: {},
+  handler: async (ctx) => {
+    const publicRooms = async (status: Doc<'rooms'>['status']) =>
+      ctx.db
+        .query('rooms')
+        .withIndex('by_public_status', (q) => q.eq('isPublic', true).eq('status', status))
+        .order('desc')
+        .take(LIST_LIMIT)
+
+    const waiting = await Promise.all((await publicRooms('lobby')).map((r) => roomSummary(ctx, r)))
+    const playingRooms = [...(await publicRooms('in_progress')), ...(await publicRooms('round_ended'))]
+      .sort((a, b) => b._creationTime - a._creationTime)
+      .slice(0, LIST_LIMIT)
+    const playing = await Promise.all(playingRooms.map((r) => roomSummary(ctx, r)))
+
+    const userId = await getAuthUserId(ctx)
+    const mine: (Awaited<ReturnType<typeof roomSummary>> & {
+      token: string
+      playerId: Doc<'players'>['_id']
+    })[] = []
+    if (userId) {
+      const seats = await ctx.db
+        .query('players')
+        .withIndex('by_user', (q) => q.eq('userId', userId))
+        .order('desc')
+        .take(LIST_LIMIT)
+      for (const seat of seats) {
+        const room = await ctx.db.get('rooms', seat.roomId)
+        if (!room || room.status === 'game_finished') continue
+        mine.push({ ...(await roomSummary(ctx, room)), token: seat.token, playerId: seat._id })
+      }
+    }
+    const mineCodes = new Set(mine.map((r) => r.code))
+    return {
+      mine,
+      waiting: waiting.filter((r) => !mineCodes.has(r.code)),
+      playing: playing.filter((r) => !mineCodes.has(r.code)),
+    }
+  },
+})
+
+const LIVE_LOBBY_MAX_AGE_MS = 6 * 60 * 60 * 1000
+
+/**
+ * Jogos online por acabar onde estou sentado, para o menu principal ("ao vivo"):
+ * os lugares guardados neste aparelho (tokens) e, com sessão, os da minha conta.
+ * Diz se é a minha vez, e de quem é. Salas à espera só contam nas primeiras 6 horas.
+ */
+export const myLiveGames = query({
+  args: { tokens: v.array(v.string()) },
+  handler: async (ctx, { tokens }) => {
+    const seats = new Map<string, Doc<'players'>>()
+    for (const token of tokens.slice(0, LIST_LIMIT)) {
+      const seat = await ctx.db
+        .query('players')
+        .withIndex('by_token', (q) => q.eq('token', token))
+        .unique()
+      if (seat) seats.set(seat._id, seat)
+    }
+    const userId = await getAuthUserId(ctx)
+    if (userId) {
+      const mine = await ctx.db
+        .query('players')
+        .withIndex('by_user', (q) => q.eq('userId', userId))
+        .order('desc')
+        .take(LIST_LIMIT)
+      for (const seat of mine) seats.set(seat._id, seat)
+    }
+
+    const games = []
+    for (const seat of seats.values()) {
+      const room = await ctx.db.get('rooms', seat.roomId)
+      if (!room || room.status === 'game_finished') continue
+      if (room.status === 'lobby' && Date.now() - room._creationTime > LIVE_LOBBY_MAX_AGE_MS) continue
+      const currentId = room.turnOrder[room.currentTurnIndex]
+      const current =
+        room.status === 'in_progress' && currentId ? await ctx.db.get('players', currentId) : null
+      games.push({
+        ...(await roomSummary(ctx, room)),
+        token: seat.token,
+        playerId: seat._id,
+        isHost: room.hostPlayerId === seat._id,
+        isMyTurn: room.status === 'in_progress' && currentId === seat._id,
+        currentPlayerName: current?.name ?? null,
+      })
+    }
+    return games.sort((a, b) => b.createdAt - a.createdAt)
   },
 })

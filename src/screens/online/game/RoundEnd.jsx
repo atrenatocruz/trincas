@@ -1,0 +1,84 @@
+import { useQuery } from 'convex/react'
+import { api } from '../../../../convex/_generated/api'
+import { PlayingCard } from '../../../components/PlayingCard.jsx'
+import { WinnerBanner } from '../../../components/WinnerBanner.jsx'
+import { ROUNDS, TOTAL_ROUNDS } from '../../../data/rounds.js'
+import { BackButton } from '../../../components/BackButton.jsx'
+
+/** Fim de ronda (todos veem as mãos e os pontos) e fim de jogo. */
+export function RoundEnd({ roomCode, isHost, finished, onNext, busy, onExit }) {
+  const result = useQuery(api.game.getRoundResult, { code: roomCode })
+  if (!result) return <p className="pt-24 text-center font-body text-paper/70">A contar pontos…</p>
+
+  const winner = result.players.find((p) => p.id === result.winnerId)
+  const standings = [...result.players].sort((a, b) => a.total - b.total)
+  const isLastRound = result.roundIndex + 1 >= TOTAL_ROUNDS
+
+  return (
+    <div className="mx-auto flex min-h-svh max-w-md flex-col px-5 pb-6 pt-6">
+      <div className="mb-4">
+        <BackButton onClick={onExit} />
+      </div>
+      {finished ? (
+        <>
+          <p className="text-center font-display text-sm font-semibold uppercase tracking-[0.3em] text-gold-light">
+            Fim do jogo
+          </p>
+          <div className="mt-4">
+            <WinnerBanner
+              winners={standings.filter((p) => p.total === standings[0].total).map((p) => p.name)}
+            />
+          </div>
+        </>
+      ) : (
+        <header className="text-center">
+          <p className="font-display text-sm font-semibold uppercase tracking-[0.3em] text-gold-light">
+            Ronda {result.roundIndex + 1} · {ROUNDS[result.roundIndex].combination}
+          </p>
+          <h1 className="mt-2 font-display text-2xl font-bold text-paper">
+            {winner?.name ?? 'Alguém'} fechou! 🎉
+          </h1>
+        </header>
+      )}
+
+      <ul className="mt-6 space-y-2">
+        {standings.map((p) => (
+          <li key={p.id} className="rounded-card bg-paper p-3 shadow-card">
+            <div className="flex items-baseline justify-between">
+              <span className="font-display font-semibold text-ink">{p.name}</span>
+              <span className="font-body text-sm text-ink-soft">
+                {!finished && (
+                  <span className={p.roundPoints === 0 ? 'font-semibold text-felt' : 'text-garnet'}>
+                    +{p.roundPoints}
+                  </span>
+                )}
+                <span className="ml-3 font-semibold tabular-nums text-ink">{p.total} pts</span>
+              </span>
+            </div>
+            {!finished && p.hand.length > 0 && (
+              <div className="mt-2 flex">
+                {p.hand.map((c, i) => (
+                  <PlayingCard key={c.id} card={c} className={`w-8 ${i === 0 ? '' : '-ml-3'}`} />
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-auto pt-6">
+        {finished ? (
+          <button type="button" onClick={onExit} className="btn-primary">
+            Sair
+          </button>
+        ) : isHost ? (
+          <button type="button" disabled={busy} onClick={onNext} className="btn-primary">
+            {isLastRound ? 'Ver resultado final' : `Começar ronda ${result.roundIndex + 2}`}
+          </button>
+        ) : (
+          <p className="text-center font-body text-paper/70">À espera do anfitrião para continuar…</p>
+        )}
+      </div>
+    </div>
+  )
+}

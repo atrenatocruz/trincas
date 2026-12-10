@@ -17,7 +17,7 @@ export default defineConfig({
         lang: 'pt-PT',
         name: 'Trincas',
         short_name: 'Trincas',
-        description: 'Assistente de pontuação para o jogo de cartas Trincas.',
+        description: 'Marca os pontos do jogo à mesa ou joga online com os amigos.',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#2F4A3C',
@@ -36,4 +36,6 @@ export default defineConfig({
   test: {
     environment: 'node',
   },
+  // Links temporários (Cloudflare Tunnel) para testar com amigos a partir deste PC.
+  preview: { allowedHosts: ['.trycloudflare.com'] },
 })

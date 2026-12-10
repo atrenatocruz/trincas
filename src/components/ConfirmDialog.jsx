@@ -1,7 +1,7 @@
 export function ConfirmDialog({ title, message, confirmLabel = 'Confirmar', onConfirm, onCancel }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 overscroll-contain flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm"
       role="alertdialog"
       aria-modal="true"
       aria-label={title}

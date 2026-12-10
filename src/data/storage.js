@@ -1,5 +1,8 @@
 const CURRENT_GAME_KEY = 'trincas:v1:currentGame'
 const HISTORY_KEY = 'trincas:v1:history'
+const PENDING_UPLOADS_KEY = 'trincas:v1:pendingUploads'
+const ONLINE_SEATS_KEY = 'trincas:v1:onlineSeats'
+const MAX_ONLINE_SEATS = 10
 
 function safeParse(raw, fallback) {
   if (!raw) return fallback
@@ -62,4 +65,39 @@ export function clearHistory() {
   } catch {
     // ignora
   }
+}
+
+/**
+ * Fila de jogos terminados por enviar para a conta (funciona offline:
+ * só sai da fila depois de o servidor confirmar).
+ * @returns {import('./models.js').GameState[]}
+ */
+export function loadPendingUploads() {
+  return safeParse(safeGetItem(PENDING_UPLOADS_KEY), [])
+}
+
+/** @param {import('./models.js').GameState} game */
+export function enqueueUpload(game) {
+  const pending = loadPendingUploads().filter((g) => g.id !== game.id)
+  pending.push(game)
+  safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(pending))
+  window.dispatchEvent(new Event(PENDING_UPLOADS_EVENT))
+}
+
+/** @param {string} gameId */
+export function removePendingUpload(gameId) {
+  safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(loadPendingUploads().filter((g) => g.id !== gameId)))
+}
+
+export const PENDING_UPLOADS_EVENT = 'trincas:pending-uploads'
+
+/** Lugares em salas online neste aparelho (para o menu mostrar jogos a decorrer, mesmo sem conta). */
+export function loadOnlineSeatTokens() {
+  return safeParse(safeGetItem(ONLINE_SEATS_KEY), []).map((seat) => seat.token)
+}
+
+export function rememberOnlineSeat(roomCode, token) {
+  const seats = safeParse(safeGetItem(ONLINE_SEATS_KEY), []).filter((seat) => seat.token !== token)
+  const next = [{ roomCode, token }, ...seats].slice(0, MAX_ONLINE_SEATS)
+  safeSetItem(ONLINE_SEATS_KEY, JSON.stringify(next))
 }

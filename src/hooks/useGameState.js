@@ -1,7 +1,13 @@
 import { useCallback, useState } from 'react'
 import { createGame } from '../data/models.js'
 import { TOTAL_ROUNDS } from '../data/rounds.js'
-import { appendToHistory, clearCurrentGame, loadCurrentGame, saveCurrentGame } from '../data/storage.js'
+import {
+  appendToHistory,
+  clearCurrentGame,
+  enqueueUpload,
+  loadCurrentGame,
+  saveCurrentGame,
+} from '../data/storage.js'
 import { isGameComplete } from '../logic/scoring.js'
 
 function firstUnplayedRoundIndex(game) {
@@ -14,9 +20,13 @@ function firstUnplayedRoundIndex(game) {
 export function useGameState() {
   const [game, setGame] = useState(() => loadCurrentGame())
 
-  const startNewGame = useCallback((playerNames) => {
-    const names = playerNames.map((name) => name.trim()).filter(Boolean)
-    const newGame = createGame(names)
+  /** @param {(string|import('../data/models.js').PlayerEntry)[]} players @param {string} [ownerUserId] */
+  const startNewGame = useCallback((players, ownerUserId) => {
+    const entries = players
+      .map((p) => (typeof p === 'string' ? { name: p } : p))
+      .map((p) => ({ ...p, name: p.name.trim() }))
+      .filter((p) => p.name)
+    const newGame = createGame(entries, ownerUserId)
     saveCurrentGame(newGame)
     setGame(newGame)
   }, [])
@@ -55,6 +65,7 @@ export function useGameState() {
         updated = { ...updated, status: 'finished', finishedAt: new Date().toISOString() }
         saveCurrentGame(updated)
         appendToHistory(updated)
+        if (updated.ownerUserId) enqueueUpload(updated)
       } else {
         updated.currentRoundIndex = firstUnplayedRoundIndex(updated)
         saveCurrentGame(updated)

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
+import { authTables } from '@convex-dev/auth/server'
 
 const card = v.object({
   id: v.string(),
@@ -8,6 +9,48 @@ const card = v.object({
 })
 
 export default defineSchema({
+  ...authTables,
+
+  // Tabela de utilizadores do Convex Auth, com campos de perfil.
+  users: defineTable({
+    name: v.optional(v.string()),
+    image: v.optional(v.string()),
+    email: v.optional(v.string()),
+    emailVerificationTime: v.optional(v.number()),
+    phone: v.optional(v.string()),
+    phoneVerificationTime: v.optional(v.number()),
+    isAnonymous: v.optional(v.boolean()),
+    username: v.optional(v.string()),
+    imageId: v.optional(v.id('_storage')),
+  })
+    .index('email', ['email'])
+    .index('by_username', ['username']),
+
+  // Jogo local (cartas físicas) terminado, guardado pelo dono da sessão.
+  games: defineTable({
+    ownerId: v.id('users'),
+    localId: v.string(),
+    createdAt: v.number(),
+    finishedAt: v.number(),
+    players: v.array(
+      v.object({
+        name: v.string(),
+        userId: v.optional(v.id('users')),
+        scores: v.array(v.number()),
+        total: v.number(),
+      }),
+    ),
+  }).index('by_owner_localId', ['ownerId', 'localId']),
+
+  // Uma linha por jogador com conta em cada jogo — base das stats e histórico.
+  gameParticipants: defineTable({
+    gameId: v.id('games'),
+    userId: v.id('users'),
+    total: v.number(),
+    place: v.number(),
+    finishedAt: v.number(),
+  }).index('by_user_finishedAt', ['userId', 'finishedAt']),
+
   rooms: defineTable({
     code: v.string(),
     status: v.union(
@@ -17,14 +60,40 @@ export default defineSchema({
       v.literal('game_finished'),
     ),
     roundIndex: v.number(),
-    numDecks: v.union(v.literal(1), v.literal(2)),
+    numDecks: v.union(v.literal(1), v.literal(2), v.literal(3)),
     deck: v.array(card),
     discardTop: v.union(card, v.null()),
     turnOrder: v.array(v.id('players')),
     currentTurnIndex: v.number(),
     hasDrawnThisTurn: v.boolean(),
     hostPlayerId: v.union(v.id('players'), v.null()),
-  }).index('by_code', ['code']),
+    // Cartas por baixo do topo do descarte (para voltar a baralhar quando o baralho acaba).
+    discardPile: v.optional(v.array(card)),
+    // Combinações na mesa, desta ronda.
+    melds: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          ownerId: v.id('players'),
+          kind: v.union(v.literal('trio'), v.literal('seq')),
+          cards: v.array(card),
+        }),
+      ),
+    ),
+    // Quem abriu nesta jogada (não pode encaixar na mesma jogada).
+    openedThisTurn: v.optional(v.boolean()),
+    roundWinnerId: v.optional(v.id('players')),
+    // Quem descartou a carta do topo (não a pode pedir de volta).
+    discardTopOwnerId: v.optional(v.id('players')),
+    // Prioridade do descarte: o jogador da vez recusou o descarte (tirou do baralho);
+    // os outros podem pedi-lo. Resolve-se quando ele descartar, por ordem dos ponteiros do relógio.
+    claimOpen: v.optional(v.boolean()),
+    claims: v.optional(v.array(v.id('players'))),
+    lastClaim: v.optional(v.object({ playerId: v.id('players'), card })),
+    isPublic: v.optional(v.boolean()),
+  })
+    .index('by_code', ['code'])
+    .index('by_public_status', ['isPublic', 'status']),
 
   players: defineTable({
     roomId: v.id('rooms'),
@@ -32,7 +101,13 @@ export default defineSchema({
     token: v.string(),
     seatIndex: v.number(),
     hand: v.array(card),
+    // Conta ligada (se o jogador tiver sessão iniciada).
+    userId: v.optional(v.id('users')),
+    hasOpened: v.optional(v.boolean()),
+    // Pontos por ronda já terminada.
+    scores: v.optional(v.array(v.number())),
   })
     .index('by_room', ['roomId'])
-    .index('by_token', ['token']),
+    .index('by_token', ['token'])
+    .index('by_user', ['userId']),
 })

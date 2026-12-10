@@ -14,6 +14,9 @@
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
+    /* Sem atraso nem zoom acidental no toque duplo (o zoom com dois dedos continua). */
+    touch-action: manipulation;
+    color-scheme: dark;
   }
 
   body {
@@ -33,5 +36,27 @@
   :focus-visible {
     outline: 2px solid #DCB877;
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Botões partilhados: a ação principal (granada), a secundária (contorno) e a discreta (link). */
+  .btn-primary {
+    @apply w-full rounded-full bg-garnet px-4 py-4 font-display text-lg font-semibold text-paper shadow-card transition-[transform,background-color] duration-100 hover:bg-garnet-dark active:scale-[0.98] active:bg-garnet-dark disabled:opacity-40 disabled:active:scale-100;
+  }
+  .btn-secondary {
+    @apply w-full rounded-full border-2 border-garnet px-4 py-3.5 font-display text-lg font-semibold text-garnet transition-[transform,background-color] duration-100 hover:bg-garnet/5 active:scale-[0.98] active:bg-garnet/10 disabled:opacity-40 disabled:active:scale-100;
+  }
+  .btn-link {
+    @apply rounded font-body text-sm font-medium text-paper/70 underline underline-offset-4 hover:text-paper active:text-paper;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

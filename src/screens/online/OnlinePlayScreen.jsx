@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { parseOnlineRoute } from '../../logic/onlineRoute.js'
+import { rememberOnlineSeat } from '../../data/storage.js'
 import { OnlineLobbyScreen } from './OnlineLobbyScreen.jsx'
 import { OnlineGameScreen } from './OnlineGameScreen.jsx'
 
@@ -19,15 +20,21 @@ export function OnlinePlayScreen({ onExit }) {
 
   const resolvedPlayerId = useQuery(
     api.rooms.getMyPlayerId,
-    identity && identity.playerId === null
-      ? { code: identity.roomCode, token: identity.token }
-      : 'skip',
+    identity && identity.playerId === null ? { code: identity.roomCode, token: identity.token } : 'skip',
   )
 
   const effectiveIdentity =
     identity && identity.playerId === null && resolvedPlayerId
       ? { ...identity, playerId: resolvedPlayerId }
       : identity
+
+  // Guarda o lugar neste aparelho, para o menu principal mostrar os jogos a decorrer.
+  const seatKey = identity ? `${identity.roomCode}|${identity.token}` : null
+  useEffect(() => {
+    if (!seatKey) return
+    const [roomCode, token] = seatKey.split('|')
+    rememberOnlineSeat(roomCode, token)
+  }, [seatKey])
 
   const roomState = useQuery(
     api.rooms.getRoomState,
@@ -41,6 +48,7 @@ export function OnlinePlayScreen({ onExit }) {
         roomState={roomState}
         initialRoomCode={initialRoute.roomCode ?? ''}
         onIdentityResolved={setIdentity}
+        onExit={onExit}
       />
     )
   }

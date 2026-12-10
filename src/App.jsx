@@ -1,84 +1,141 @@
 import { useEffect, useState } from 'react'
 import { useGameState } from './hooks/useGameState.js'
 import { loadHistory } from './data/storage.js'
+import { HomeScreen } from './screens/HomeScreen.jsx'
 import { SetupScreen } from './screens/SetupScreen.jsx'
 import { GameScreen } from './screens/GameScreen.jsx'
 import { ResultScreen } from './screens/ResultScreen.jsx'
 import { HistoryScreen } from './screens/HistoryScreen.jsx'
 import { RulesScreen } from './screens/RulesScreen.jsx'
 import { OnlinePlayScreen } from './screens/online/OnlinePlayScreen.jsx'
+import { ConfirmDialog } from './components/ConfirmDialog.jsx'
 import { parseOnlineRoute } from './logic/onlineRoute.js'
+import { useAccount } from './account/useAccount.js'
+import { AccountScreens } from './screens/account/AccountScreens.jsx'
+
+const isOnlineRoute = () =>
+  parseOnlineRoute(window.location.pathname, window.location.hash, import.meta.env.BASE_URL).roomCode !== null
 
 function App() {
   const { game, startNewGame, discardGame, goToRound, submitRoundScores } = useGameState()
-  const [showHistory, setShowHistory] = useState(false)
-  const [showRules, setShowRules] = useState(false)
+  const account = useAccount()
+  const needsOnboarding = Boolean(account.me && !account.me.username)
   const [history, setHistory] = useState(() => loadHistory())
-  const [onlineActive, setOnlineActive] = useState(
-    () =>
-      parseOnlineRoute(window.location.pathname, window.location.hash, import.meta.env.BASE_URL)
-        .roomCode !== null,
-  )
+  // home | setup | local | rules | history | account | online
+  const [screen, setScreen] = useState(() => (isOnlineRoute() ? 'online' : 'home'))
+  // Ecrã para onde voltar das regras (o menu, ou o jogo de onde se abriram).
+  const [rulesReturn, setRulesReturn] = useState('home')
+  const [confirmReplace, setConfirmReplace] = useState(false)
 
   useEffect(() => {
-    if (game?.status === 'finished') {
-      setHistory(loadHistory())
-    }
+    if (game?.status === 'finished') setHistory(loadHistory())
   }, [game?.status])
 
-  if (onlineActive) {
+  const goHome = () => setScreen('home')
+  const openRules = (from) => {
+    setRulesReturn(from)
+    setScreen('rules')
+  }
+
+  if (screen === 'online') {
     return (
       <OnlinePlayScreen
         onExit={() => {
           window.history.pushState(null, '', import.meta.env.BASE_URL)
-          setOnlineActive(false)
+          goHome()
         }}
       />
     )
   }
 
-  if (showRules) {
-    return <RulesScreen onBack={() => setShowRules(false)} />
+  if (account.enabled && (screen === 'account' || needsOnboarding)) {
+    return <AccountScreens onExit={goHome} />
   }
 
-  if (showHistory) {
-    return <HistoryScreen history={history} onBack={() => setShowHistory(false)} />
-  }
+  if (screen === 'rules') return <RulesScreen onBack={() => setScreen(rulesReturn)} />
+  if (screen === 'history') return <HistoryScreen history={history} onBack={goHome} />
 
-  if (!game) {
+  if (screen === 'setup') {
     return (
       <SetupScreen
-        onStart={startNewGame}
-        onViewHistory={() => setShowHistory(true)}
-        onViewRules={() => setShowRules(true)}
-        onPlayOnline={() => {
-          window.history.pushState(null, '', `${import.meta.env.BASE_URL}play`)
-          setOnlineActive(true)
+        onBack={goHome}
+        onStart={(players, ownerUserId) => {
+          startNewGame(players, ownerUserId)
+          setScreen('local')
         }}
-        hasHistory={history.length > 0}
+        account={account}
       />
     )
   }
 
-  if (game.status === 'in_progress') {
+  if (screen === 'local' && game) {
+    if (game.status === 'in_progress') {
+      return (
+        <GameScreen
+          game={game}
+          onSubmitRoundScores={submitRoundScores}
+          onGoToRound={goToRound}
+          onDiscardGame={() => {
+            discardGame()
+            goHome()
+          }}
+          onMenu={goHome}
+          onViewRules={() => openRules('local')}
+        />
+      )
+    }
     return (
-      <GameScreen
+      <ResultScreen
         game={game}
-        onSubmitRoundScores={submitRoundScores}
-        onGoToRound={goToRound}
-        onDiscardGame={discardGame}
-        onViewRules={() => setShowRules(true)}
+        onNewGame={() => {
+          discardGame()
+          setScreen('setup')
+        }}
+        onMenu={() => {
+          discardGame()
+          goHome()
+        }}
       />
     )
   }
 
   return (
-    <ResultScreen
-      game={game}
-      onNewGame={discardGame}
-      onViewHistory={() => setShowHistory(true)}
-      onViewRules={() => setShowRules(true)}
-    />
+    <>
+      <HomeScreen
+        localGame={game}
+        onContinueLocal={() => setScreen('local')}
+        onNewLocal={() => (game?.status === 'in_progress' ? setConfirmReplace(true) : setScreen('setup'))}
+        onPlayOnline={() => {
+          window.history.pushState(null, '', `${import.meta.env.BASE_URL}play`)
+          setScreen('online')
+        }}
+        onOpenLiveGame={(live) => {
+          window.history.pushState(
+            null,
+            '',
+            `${import.meta.env.BASE_URL}play/${live.code}#t=${encodeURIComponent(live.token)}`,
+          )
+          setScreen('online')
+        }}
+        onViewRules={() => openRules('home')}
+        onViewHistory={() => setScreen('history')}
+        account={account}
+        onOpenAccount={() => setScreen('account')}
+      />
+      {confirmReplace && (
+        <ConfirmDialog
+          title="Começar outro jogo?"
+          message="Já tens um jogo a decorrer. Se começares outro, esse perde-se."
+          confirmLabel="Começar outro"
+          onCancel={() => setConfirmReplace(false)}
+          onConfirm={() => {
+            setConfirmReplace(false)
+            discardGame()
+            setScreen('setup')
+          }}
+        />
+      )}
+    </>
   )
 }
 

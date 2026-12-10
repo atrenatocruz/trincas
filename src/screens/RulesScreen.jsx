@@ -1,15 +1,13 @@
 import { ROUNDS } from '../data/rounds.js'
 import { RULES_SECTIONS } from '../data/instructions.js'
 import { SequenciaIcon, TrioIcon } from '../components/ComboIcons.jsx'
-import { PillButton } from '../components/PillButton.jsx'
+import { BackButton } from '../components/BackButton.jsx'
 
 export function RulesScreen({ onBack }) {
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 py-10">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold text-paper">Regras</h1>
-        <PillButton onClick={onBack}>Voltar</PillButton>
-      </div>
+    <div className="mx-auto min-h-svh max-w-md px-5 pb-10 pt-6">
+      <BackButton onClick={onBack}>Voltar</BackButton>
+      <h1 className="mt-5 font-display text-3xl font-bold text-paper">Regras</h1>
 
       <ul className="mt-6 space-y-4">
         {RULES_SECTIONS.map((section) => (
@@ -36,10 +34,10 @@ export function RulesScreen({ onBack }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {Array.from({ length: round.trios }).map((_, i) => (
-                    <TrioIcon key={`t-${i}`} className="h-6 w-6" />
+                    <TrioIcon key={`t-${i}`} className="h-7 w-7" />
                   ))}
                   {Array.from({ length: round.sequencias }).map((_, i) => (
-                    <SequenciaIcon key={`s-${i}`} className="h-6 w-6" />
+                    <SequenciaIcon key={`s-${i}`} className="h-7 w-7" />
                   ))}
                   <span className="ml-1 font-body text-xs text-ink-soft">{round.cardsDealt} cartas</span>
                 </div>
