@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-export const REACTIONS = ['😂', '👏', '😤', '😱', '🔥', '💩']
+export const REACTIONS = ['😂', '👏', '😤', '😱', '🔥', '💩', '🖕']
 const SHOW_MS = 1300
 
 /**

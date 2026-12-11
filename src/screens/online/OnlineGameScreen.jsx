@@ -405,7 +405,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
                     react({ code: roomCode, token, emoji }).catch(() => {})
                   }}
                   style={{ animationDelay: `${40 + i * 30}ms` }}
-                  className="reaction-option flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-200 ease-out hover:-translate-y-1 hover:scale-110 active:scale-90"
+                  className="reaction-option flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-200 ease-out hover:-translate-y-1 hover:scale-110 active:scale-90"
                 >
                   <Emoji emoji={emoji} size={38} />
                 </button>

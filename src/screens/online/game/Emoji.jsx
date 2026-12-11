@@ -1,6 +1,14 @@
 // Emojis das reações. Em aparelhos Apple usa os emojis do sistema (os da Apple);
 // nos outros usa imagens 3D (Fluent Emoji da Microsoft, licença MIT), para não ficarem feios.
-const FILES = { '😂': 'joy', '👏': 'clap', '😤': 'steam', '😱': 'scream', '🔥': 'fire', '💩': 'poop' }
+const FILES = {
+  '😂': 'joy',
+  '👏': 'clap',
+  '😤': 'steam',
+  '😱': 'scream',
+  '🔥': 'fire',
+  '💩': 'poop',
+  '🖕': 'middle',
+}
 
 const isApple =
   typeof navigator !== 'undefined' &&

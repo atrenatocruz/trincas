@@ -404,7 +404,7 @@ async function recordOnlineGame(ctx: MutationCtx, room: Doc<'rooms'>, players: D
 }
 
 /** Reações rápidas permitidas durante o jogo. */
-export const REACTIONS = ['😂', '👏', '😤', '😱', '🔥', '💩']
+export const REACTIONS = ['😂', '👏', '😤', '😱', '🔥', '💩', '🖕']
 
 /** Mostra um emoji junto ao teu nome durante uns segundos (para todos). */
 export const react = mutation({
