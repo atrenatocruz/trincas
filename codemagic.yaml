@@ -22,6 +22,11 @@ workflows:
         script: npm ci
       - name: Build web e copiar para o iOS
         script: npm run build:ios
+      - name: Projeto Xcode (pacotes e esquemas)
+        script: |
+          xcodebuild -version
+          xcodebuild -project "$XCODE_PROJECT" -list
+          xcodebuild -project "$XCODE_PROJECT" -scheme "$XCODE_SCHEME" -resolvePackageDependencies
       - name: Assinatura
         script: xcode-project use-profiles
       - name: Número da build
