@@ -1,0 +1,16 @@
+{
+  "appId": "com.atrenatocruz.trincas",
+  "appName": "Trincas",
+  "webDir": "dist-ios",
+  "backgroundColor": "#2F4A3C",
+  "ios": {
+    "contentInset": "never"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#2F4A3C",
+      "showSpinner": false
+    }
+  }
+}

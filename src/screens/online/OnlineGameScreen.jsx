@@ -1,3 +1,4 @@
+import { Haptics, NotificationType } from '@capacitor/haptics'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
@@ -72,7 +73,8 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   const [turnFlash, setTurnFlash] = useState(false)
   useEffect(() => {
     if (!myTurnNow) return
-    navigator.vibrate?.([180, 90, 180])
+    // Vibração nativa na app iOS; no browser usa navigator.vibrate (Android).
+    Haptics.notification({ type: NotificationType.Warning }).catch(() => {})
     setTurnFlash(true)
     const previousTitle = document.title
     document.title = '● A tua vez — Trincas'

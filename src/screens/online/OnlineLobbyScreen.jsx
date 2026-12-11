@@ -219,7 +219,12 @@ function WaitingRoom({ identity, roomState, onExit }) {
   const players = roomState.players
   const isHost = roomState.hostPlayerId === identity.playerId
   const host = players.find((p) => p.id === roomState.hostPlayerId)
-  const inviteLink = buildInviteLink(window.location.origin, identity.roomCode, import.meta.env.BASE_URL)
+  // Na app iOS a origem é interna (capacitor://); o convite aponta para o site público.
+  const inviteLink = buildInviteLink(
+    import.meta.env.VITE_SHARE_ORIGIN ?? window.location.origin,
+    identity.roomCode,
+    import.meta.env.VITE_SHARE_BASE ?? import.meta.env.BASE_URL,
+  )
   const enough = players.length >= 2
 
   async function share() {
