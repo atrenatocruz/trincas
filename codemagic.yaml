@@ -32,9 +32,16 @@ workflows:
       - name: Número da build
         script: cd ios/App && agvtool new-version -all $BUILD_NUMBER
       - name: Compilar .ipa
-        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+        script: |
+          # Se falhar, mostra as linhas de erro do Xcode (o log completo fica nos artefactos).
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" || {
+            echo "===== Erros do Xcode ====="
+            grep -hE "error:|requires a provisioning profile|doesn't (support|include)|Provisioning profile" /tmp/xcodebuild_logs/*.log | sort -u | tail -n 40
+            exit 1
+          }
     artifacts:
       - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
     publishing:
       app_store_connect:
         auth: integration
