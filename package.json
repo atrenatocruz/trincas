@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "generate-icons": "node scripts/generate-icons.mjs",
-    "build:ios": "vite build --mode ios --outDir dist-ios && cap sync ios",
+    "build:ios": "vite build --mode ios --outDir dist-ios && cap sync ios && node scripts/fix-ios-spm.mjs",
     "open:ios": "cap open ios"
   },
   "dependencies": {
