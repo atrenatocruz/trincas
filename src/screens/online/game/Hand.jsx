@@ -30,13 +30,33 @@ function rowLayout(n, width) {
  * Tocar numa carta seleciona-a (sobe). Arrastar para os lados muda a ordem (`onMove`).
  * `blockedIds`: não se podem descartar.
  */
-export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedIds = [], disabled = false }) {
+/** Está o dedo em cima do descarte? (com uma margem, para ser fácil acertar) */
+function overDiscard(x, y) {
+  const r = document.querySelector('[data-pile="discard"]')?.getBoundingClientRect()
+  return Boolean(r && x > r.left - 24 && x < r.right + 24 && y > r.top - 24 && y < r.bottom + 24)
+}
+function markDiscard(on) {
+  document.querySelector('[data-pile="discard"]')?.toggleAttribute('data-drop-hover', on)
+}
+
+export function Hand({
+  cards,
+  selectedIds,
+  onToggle,
+  onMove,
+  onDropDiscard,
+  newCardId,
+  blockedIds = [],
+  disabled = false,
+}) {
   const ref = useRef(null)
   const width = useWidth(ref)
   const [drag, setDrag] = useState(null) // { id, from, startX, startY, dx, dy, active }
   // Ao largar: a carta parte de onde o dedo a deixou (sem salto) e desliza para o lugar novo.
   const [settle, setSettle] = useState(null) // { id, x, y }
   const suppressClick = useRef(false)
+  // Carta largada no descarte: fica escondida enquanto o servidor responde (a animação mostra-a a voar).
+  const [droppedId, setDroppedId] = useState(null)
   const dragActive = useRef(false)
 
   // Enquanto se arrasta, o browser não pode começar a fazer scroll (isso cancelava o arrasto).
@@ -65,7 +85,7 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
       const dy = before.y - pos.y
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue
       button
-        .querySelector('svg')
+        .querySelector('[data-card-face]')
         ?.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
           duration: 340,
           easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
@@ -93,6 +113,8 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
     rows.push(cards.slice(start, start + perRow).map((c, k) => [c, start + k]))
 
   const multiRow = rows.length > 1
+  // Arrastar em qualquer direção: com várias filas, ou quando se pode largar a carta no descarte.
+  const freeDrag = multiRow || Boolean(onDropDiscard)
   const rowHeight = cardWidth * 1.4 + 4 // altura da carta (100×140) + espaço entre filas
   // Posição de cada lugar (relativa), para mover cartas entre filas. Filas mais curtas ficam centradas.
   function pos(i) {
@@ -103,7 +125,7 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
 
   // Lugar onde a carta cai: o mais perto de onde ela está (em qualquer direção, também noutra fila).
   let target = null
-  if (drag?.active && step) {
+  if (drag?.active && step && onMove) {
     const start = pos(drag.from)
     const row = Math.max(0, Math.min(rows.length - 1, Math.round((start.y + drag.dy) / rowHeight)))
     const len = Math.min(perRow, n - row * perRow)
@@ -114,7 +136,7 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
 
   function onPointerDown(e, index, id) {
     suppressClick.current = false // um toque novo nunca é o fim de um arrasto antigo
-    if (disabled || !onMove || e.button > 0) return
+    if (disabled || (!onMove && !onDropDiscard) || e.button > 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     setSettle(null)
     setDrag({ id, from: index, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, active: false })
@@ -124,19 +146,36 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
     const dx = e.clientX - drag.startX
     const dy = e.clientY - drag.startY
     // Numa fila só, o arrasto começa na horizontal (o vertical continua a fazer scroll); com várias filas, em qualquer direção.
-    const moved = multiRow ? Math.hypot(dx, dy) : Math.abs(dx)
+    const moved = freeDrag ? Math.hypot(dx, dy) : Math.abs(dx)
     if (!drag.active && moved < DRAG_THRESHOLD) return
     dragActive.current = true
-    setDrag({ ...drag, dx, dy: multiRow ? dy : Math.max(-40, Math.min(12, dy)), active: true })
+    if (onDropDiscard) markDiscard(overDiscard(e.clientX, e.clientY))
+    setDrag({ ...drag, dx, dy: freeDrag ? dy : Math.max(-40, Math.min(12, dy)), active: true })
   }
   function endDrag() {
     dragActive.current = false
+    markDiscard(false)
     setDrag(null)
   }
-  function onPointerUp() {
+  function onPointerUp(e) {
     if (!drag) return
+    if (drag.active && onDropDiscard && overDiscard(e.clientX, e.clientY)) {
+      suppressClick.current = true
+      const id = drag.id
+      const rect = e.currentTarget.querySelector('[data-card-face]').getBoundingClientRect()
+      setDroppedId(id)
+      endDrag()
+      onDropDiscard(id, rect).then((ok) => {
+        if (!ok) setDroppedId(null)
+      })
+      return
+    }
     if (drag.active) {
       suppressClick.current = true
+      if (!onMove) {
+        endDrag()
+        return
+      }
       const to = target ?? drag.from
       // No sítio novo, a carta começa exatamente onde estava no ecrã e desliza para o lugar.
       const a = pos(drag.from)
@@ -161,7 +200,7 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
   }
 
   return (
-    <div ref={ref} className="space-y-1 px-3 pt-5">
+    <div ref={ref} data-hand-zone className="hand-zone space-y-1 px-3 pt-5">
       {rows.map((row, r) => (
         <div key={r} className="flex justify-center">
           {row.map(([card, i], k) => {
@@ -199,16 +238,21 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
                   transition: dragging || settle ? 'none' : 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)',
                   zIndex: dragging || settling ? 50 : undefined,
                   willChange: drag ? 'transform' : undefined,
-                  touchAction: onMove ? (multiRow ? 'none' : 'pan-y') : undefined,
+                  touchAction: onMove || onDropDiscard ? (freeDrag ? 'none' : 'pan-y') : undefined,
+                  visibility: card.id === droppedId ? 'hidden' : undefined,
                 }}
                 className="relative shrink-0 select-none"
               >
-                <PlayingCard
-                  card={card}
-                  className={`pointer-events-none w-full rounded-md ${selected ? 'ring-2 ring-gold-light' : ''} ${
-                    blockedIds.includes(card.id) ? 'opacity-70' : ''
-                  } ${dragging ? 'shadow-stack' : ''}`}
-                />
+                {/* As animações mexem nesta caixa, nunca no SVG: no iPhone, animar o SVG
+                    diretamente às vezes deixa a carta por pintar (só o contorno). */}
+                <div data-card-face className="pointer-events-none">
+                  <PlayingCard
+                    card={card}
+                    className={`w-full rounded-md ${selected ? 'ring-2 ring-gold-light' : ''} ${
+                      blockedIds.includes(card.id) ? 'opacity-70' : ''
+                    } ${dragging ? 'shadow-stack' : ''}`}
+                  />
+                </div>
                 {card.id === newCardId && (
                   <span className="absolute -top-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-gold-light shadow" />
                 )}

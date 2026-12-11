@@ -14,7 +14,8 @@ import { OpeningTray } from './game/OpeningTray.jsx'
 import { RoundEnd } from './game/RoundEnd.jsx'
 import { REACTIONS, useLiveReactions } from './game/reactions.js'
 import { useSound, useSoundOnChange } from './game/sounds.js'
-import { useCardFlights } from './game/cardFlights.jsx'
+import { holdCard, releaseHold, useCardFlights } from './game/cardFlights.jsx'
+import { HeldCard, usePileDrag } from './game/pileDrag.jsx'
 import { TurnBanner } from './game/TurnBanner.jsx'
 import { Emoji } from './game/Emoji.jsx'
 import { cardName } from './game/cards.js'
@@ -65,6 +66,13 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
     if (p.id !== myPlayerId) showBurst(p.reaction.emoji, p.name)
   })
   const cardFlights = useCardFlights(roomState, myHand, myPlayerId)
+  // Arrastar entre a mão e os montes. As regras dependem do estado da jogada (calculado mais abaixo).
+  const [heldCard, setHeldCard] = useState(null)
+  const pileRules = useRef({ canDrag: () => false, onDrop: async () => false })
+  const pileDrag = usePileDrag({
+    canDrag: (kind) => pileRules.current.canDrag(kind),
+    onDrop: (kind) => pileRules.current.onDrop(kind),
+  })
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const [selectedIds, setSelectedIds] = useState([])
@@ -130,7 +138,15 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
     if (!lastClaimKey || !roomState) return
     const who =
       lastClaim.playerId === myPlayerId ? 'Ficaste' : `${nameOf(roomState, lastClaim.playerId)} ficou`
-    setToast(`${who} com a carta do descarte (${cardName(lastClaim.card)}).`)
+    const mineNow =
+      lastClaim.playerId === myPlayerId &&
+      roomState.turnOrder[roomState.currentTurnIndex] === myPlayerId &&
+      roomState.hasDrawnThisTurn
+    setToast(
+      mineNow
+        ? `Ficaste com a carta do descarte (${cardName(lastClaim.card)}). Conta como a tua carta: agora descarta.`
+        : `${who} com a carta do descarte (${cardName(lastClaim.card)}).`,
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastClaimKey])
 
@@ -198,6 +214,30 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
 
   const blockedIds =
     step === 'play' ? myHand.filter((c) => isDiscardBlocked(c, myHand, melds)).map((c) => c.id) : []
+  pileRules.current = {
+    canDrag: (kind) =>
+      step === 'draw' && !busy && (kind === 'stock' || Boolean(roomState.discardTop && !me.hasOpened)),
+    onDrop: (kind) =>
+      run(() =>
+        kind === 'stock'
+          ? drawFromStock({ code: roomCode, token })
+          : drawFromDiscard({ code: roomCode, token }),
+      ),
+  }
+  // Carta da mão largada em cima do descarte: descarta-a (se for permitido).
+  async function dropOnDiscard(cardId, rect) {
+    if (busy) return false
+    if (blockedIds.includes(cardId)) {
+      setToast('Essa carta encaixa num jogo da mesa: não a podes descartar.')
+      return false
+    }
+    setHeldCard({ card: myHand.find((c) => c.id === cardId), rect })
+    holdCard(cardId, rect, () => setHeldCard(null))
+    const ok = await run(() => discardCard({ code: roomCode, token, cardId }))
+    if (ok) setSelectedIds([])
+    else releaseHold(cardId)
+    return ok
+  }
   const canLayOffNow = step === 'play' && me.hasOpened && myHand.length > 1
   const optionFor = (meld) => layOffOptions(meld, single, meld.ownerId === myPlayerId)
   const layOffTargets = canLayOffNow && single && !opening ? melds.filter(optionFor).map((m) => m.id) : []
@@ -253,6 +293,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         type="button"
         disabled={step !== 'draw' || busy}
         onClick={() => run(() => drawFromStock({ code: roomCode, token }))}
+        {...pileDrag.handlers('stock')}
         data-pile="stock"
         className={`relative rounded-md ${step === 'draw' ? 'ring-2 ring-gold-light' : ''}`}
         aria-label={`Tirar do baralho (${roomState.stockCount} cartas)`}
@@ -266,8 +307,11 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         type="button"
         disabled={step !== 'draw' || !roomState.discardTop || me.hasOpened || busy}
         onClick={() => run(() => drawFromDiscard({ code: roomCode, token }))}
+        {...pileDrag.handlers('discard', roomState.discardTop)}
         data-pile="discard"
-        className={`rounded-md ${
+        className={`rounded-md transition-[transform,opacity] duration-150 ${
+          pileDrag.draggingKind === 'discard' ? 'opacity-30' : ''
+        } ${
           step === 'draw' && roomState.discardTop && !me.hasOpened ? 'ring-2 ring-gold-light' : ''
         } ${me.hasOpened ? 'opacity-50' : ''}`}
         aria-label="Tirar do descarte"
@@ -530,6 +574,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         selectedIds={selectedIds}
         onToggle={toggle}
         onMove={me.hasOpened ? undefined : layout.move}
+        onDropDiscard={step === 'play' ? dropOnDiscard : undefined}
         newCardId={newCardId}
         blockedIds={blockedIds}
       />
@@ -621,6 +666,8 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
       </div>
 
       {cardFlights}
+      {pileDrag.layer}
+      <HeldCard held={heldCard} />
 
       {bursts.map((b) => (
         <div
@@ -640,7 +687,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         </div>
       ))}
 
-      {turnFlash && <TurnBanner round={roomState.roundIndex + 1} />}
+      {turnFlash && <TurnBanner round={roomState.roundIndex + 1} alreadyDrew={roomState.hasDrawnThisTurn} />}
 
       {toast && (
         <div

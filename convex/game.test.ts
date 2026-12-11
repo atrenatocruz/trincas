@@ -430,7 +430,43 @@ test('discard priority: after the next player declines, the closest claimant clo
   const state = await t.query(api.rooms.getRoomState, { code: roomCode })
   expect(state.lastClaim).toMatchObject({ playerId: carla.playerId })
   expect(state.discardTop.id).toBe(brunoCard.id)
+
+  // A Carla é a próxima a jogar: o 9♥ conta como a carta que tirou. Não tira outra, só descarta;
+  // a carta do Bruno fica recusada por ela, por isso os outros já a podem pedir.
+  expect(state.hasDrawnThisTurn).toBe(true)
+  expect(state.claimOpen).toBe(true)
+  await expect(t.mutation(api.game.drawFromStock, { code: roomCode, token: carla.token })).rejects.toThrow(
+    'Já tiraste',
+  )
+  await expect(t.mutation(api.game.drawFromDiscard, { code: roomCode, token: carla.token })).rejects.toThrow(
+    'Já tiraste',
+  )
+  await t.mutation(api.game.discardCard, { code: roomCode, token: carla.token, cardId: card('9H').id })
+})
+
+test('discard priority: a claimant who is not next keeps playing normally on their turn', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno', 'Carla', 'Duarte'])
+  const [bruno, carla, duarte] = rest
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+
+  await rig(t, roomCode, host.playerId, [card('9H'), card('2C')], {
+    deck: [card('KS'), card('KH'), card('KD')],
+  })
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.discardCard, { code: roomCode, token: host.token, cardId: card('9H').id })
+
+  // Bruno recusa; só o Duarte pede (não é o próximo, a Carla é).
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: bruno.token })
+  await t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: duarte.token })
+  const [brunoCard] = await t.query(api.game.getMyHand, { code: roomCode, token: bruno.token })
+  await t.mutation(api.game.discardCard, { code: roomCode, token: bruno.token, cardId: brunoCard.id })
+
+  const state = await t.query(api.rooms.getRoomState, { code: roomCode })
+  expect(state.lastClaim).toMatchObject({ playerId: duarte.playerId })
+  expect(state.hasDrawnThisTurn).toBe(false)
   expect(state.claimOpen).toBe(false)
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: carla.token })
 })
 
 test('discard priority: a claim can be withdrawn, and players who opened cannot claim', async () => {

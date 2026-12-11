@@ -13,6 +13,23 @@ const q = (selector) => document.querySelector(selector)
 const rectOf = (el) => (el ? el.getBoundingClientRect() : null)
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+// Cartas largadas com o dedo (no descarte ou na mão): ficam onde foram largadas até o servidor
+// responder, e a animação parte desse sítio. Chave: id da carta, ou 'draw' para a próxima carta tirada.
+const held = new Map()
+export function holdCard(key, rect, release) {
+  releaseHold(key)
+  const timer = setTimeout(() => releaseHold(key), 3000)
+  held.set(key, { rect, release, timer })
+}
+export function releaseHold(key) {
+  const h = held.get(key)
+  if (!h) return null
+  held.delete(key)
+  clearTimeout(h.timer)
+  h.release?.()
+  return h.rect
+}
+
 /** Carta pequena no centro da etiqueta de um jogador (para onde vão as cartas dos outros). */
 function chipRect(playerId) {
   const r = rectOf(q(`[data-player-chip="${playerId}"]`))
@@ -32,7 +49,8 @@ function hideUntil(el) {
   el.style.visibility = 'hidden'
   return () => {
     el.style.visibility = ''
-    land(el.tagName === 'svg' ? el : el.querySelector('svg'))
+    // Carta da mão: anima a caixa da carta; descarte/mesa: o botão à volta (nunca o SVG).
+    land(el.tagName === 'svg' ? el.closest('[data-pile]') : el.querySelector('[data-card-face]'))
   }
 }
 
@@ -92,7 +110,8 @@ export function useCardFlights(roomState, myHand, myPlayerId) {
         const el = q(`[data-hand-card="${card.id}"]`)
         const to = rectOf(el)
         const fromDiscard = sameRound && discards.current.has(card.id)
-        const from = fromDiscard ? discardRect : stock
+        const dropped = i === 0 && added.length <= 2 ? releaseHold('draw') : null
+        const from = dropped ?? (fromDiscard ? discardRect : stock)
         if (!to || !from) return
         add({ card, flip: !fromDiscard, from, to, delay: i * 70, onDone: hideUntil(el) })
       })
@@ -101,9 +120,10 @@ export function useCardFlights(roomState, myHand, myPlayerId) {
       if (topIsNew && discardEl) {
         const owner = roomState.discardTopOwnerId
         const live = rectOf(q(`[data-hand-card="${top.id}"]`))
+        const dropped = releaseHold(top.id)
         const from =
           owner === myPlayerId
-            ? (live ?? handRects.current.get(top.id)?.rect)
+            ? (dropped ?? live ?? handRects.current.get(top.id)?.rect)
             : owner
               ? chipRect(owner)
               : stock
