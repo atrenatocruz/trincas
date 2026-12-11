@@ -6,7 +6,7 @@ import { ROUNDS, TOTAL_ROUNDS } from '../../../data/rounds.js'
 import { BackButton } from '../../../components/BackButton.jsx'
 
 /** Fim de ronda (todos veem as mãos e os pontos) e fim de jogo. */
-export function RoundEnd({ roomCode, isHost, finished, onNext, busy, onExit }) {
+export function RoundEnd({ roomCode, isHost, finished, onNext, busy, onExit, rematchCode, onRematch }) {
   const result = useQuery(api.game.getRoundResult, { code: roomCode })
   if (!result) return <p className="pt-24 text-center font-body text-paper/70">A contar pontos…</p>
 
@@ -68,9 +68,19 @@ export function RoundEnd({ roomCode, isHost, finished, onNext, busy, onExit }) {
 
       <div className="mt-auto pt-6">
         {finished ? (
-          <button type="button" onClick={onExit} className="btn-primary">
-            Sair
-          </button>
+          <div className="space-y-3">
+            <button type="button" disabled={busy} onClick={onRematch} className="btn-primary">
+              {rematchCode ? 'Entrar na revanche' : 'Jogar outra vez'}
+            </button>
+            {rematchCode && (
+              <p className="text-center font-body text-sm text-gold-light">
+                Já há uma revanche à vossa espera (sala {rematchCode}).
+              </p>
+            )}
+            <button type="button" onClick={onExit} className="btn-secondary border-paper/40 text-paper">
+              Sair
+            </button>
+          </div>
         ) : isHost ? (
           <button type="button" disabled={busy} onClick={onNext} className="btn-primary">
             {isLastRound ? 'Ver resultado final' : `Começar ronda ${result.roundIndex + 2}`}

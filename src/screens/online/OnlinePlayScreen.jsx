@@ -60,6 +60,15 @@ export function OnlinePlayScreen({ onExit }) {
       myPlayerId={effectiveIdentity.playerId}
       isHost={roomState.hostPlayerId === effectiveIdentity.playerId}
       onExit={onExit}
+      onSwitchRoom={({ roomCode, token, playerId }) => {
+        // Revanche: passa para a sala nova (em espera) com o lugar novo.
+        window.history.replaceState(
+          null,
+          '',
+          `${import.meta.env.BASE_URL}play/${roomCode}#t=${encodeURIComponent(token)}`,
+        )
+        setIdentity({ roomCode, token, playerId })
+      }}
     />
   )
 }

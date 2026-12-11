@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { BackButton } from '../../components/BackButton.jsx'
+import { ConfirmDialog } from '../../components/ConfirmDialog.jsx'
+import { privacyUrl } from '../../data/links.js'
 import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { PillButton } from '../../components/PillButton.jsx'
@@ -53,8 +56,10 @@ function HistoryItem({ entry }) {
   )
 }
 
-export function ProfileScreen({ me, onBack, onEdit, onSignOut }) {
+export function ProfileScreen({ me, onBack, onEdit, onSignOut, onDeleteAccount }) {
   const stats = useQuery(api.games.profileStats, {})
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
 
   return (
     <div className="mx-auto min-h-svh max-w-md px-5 py-6">
@@ -110,6 +115,43 @@ export function ProfileScreen({ me, onBack, onEdit, onSignOut }) {
       >
         Terminar sessão
       </button>
+
+      <div className="mt-6 flex flex-col items-center gap-1 border-t border-paper/10 pt-6">
+        <button
+          type="button"
+          onClick={() => setConfirmDelete(true)}
+          className="py-2 font-body text-sm font-medium text-[#F2B0B0] underline underline-offset-4"
+        >
+          Apagar conta
+        </button>
+        {deleteError && <p className="font-body text-xs text-[#F2B0B0]">{deleteError}</p>}
+        <a
+          href={privacyUrl()}
+          target="_blank"
+          rel="noreferrer"
+          className="py-2 font-body text-xs text-paper/60 underline underline-offset-4"
+        >
+          Política de privacidade
+        </a>
+      </div>
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Apagar a conta?"
+          message="Apaga para sempre o teu perfil, foto, login, estatísticas e jogos guardados. Nos jogos a decorrer o teu lugar fica sem conta. Não dá para desfazer."
+          confirmLabel="Apagar para sempre"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => {
+            setConfirmDelete(false)
+            setDeleteError('')
+            try {
+              await onDeleteAccount()
+            } catch {
+              setDeleteError('Não foi possível apagar a conta. Tenta outra vez.')
+            }
+          }}
+        />
+      )}
     </div>
   )
 }

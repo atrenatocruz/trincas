@@ -26,7 +26,11 @@ function MeldViewer({ meld, ownerName, mine, onClose }) {
             <PlayingCard key={card.id} card={card} className="w-[4.5rem]" />
           ))}
         </div>
-        <button type="button" onClick={onClose} className="mt-4 min-h-11 w-full rounded-full border-2 border-paper/40 py-2.5 font-display font-semibold text-paper active:bg-paper/10">
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-4 min-h-11 w-full rounded-full border-2 border-paper/40 py-2.5 font-display font-semibold text-paper active:bg-paper/10"
+        >
           Fechar
         </button>
       </div>
@@ -76,7 +80,12 @@ export function Table({ melds, players, myPlayerId, highlightIds = [], onPickMel
                   }
                 >
                   {meld.cards.map((card, i) => (
-                    <PlayingCard key={card.id} card={card} className={`w-11 ${i === 0 ? '' : '-ml-6'}`} />
+                    <PlayingCard
+                      key={card.id}
+                      data-table-card={card.id}
+                      card={card}
+                      className={`w-11 ${i === 0 ? '' : '-ml-6'}`}
+                    />
                   ))}
                 </button>
               )

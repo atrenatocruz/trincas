@@ -14,6 +14,7 @@ const SHAPES = {
       <circle cx="12" cy="7.3" r="4.4" />
       <circle cx="7" cy="13.6" r="4.4" />
       <circle cx="17" cy="13.6" r="4.4" />
+      <circle cx="12" cy="11.6" r="3" />
       <path d="M10.6 12.5 9.4 21.5h5.2l-1.2-9z" />
     </>
   ),

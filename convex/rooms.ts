@@ -1,6 +1,6 @@
 // convex/rooms.ts
 import { mutation, query, MutationCtx, QueryCtx } from './_generated/server'
-import type { Doc } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import { v, ConvexError } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 
@@ -37,41 +37,96 @@ async function generateUniqueCode(ctx: MutationCtx) {
   throw new ConvexError('Não foi possível gerar um código de sala. Tenta novamente.')
 }
 
+/** Sala nova em espera, com quem a cria como anfitrião. */
+async function createLobby(ctx: MutationCtx, userId: Id<'users'>, name: string, isPublic: boolean) {
+  const code = await generateUniqueCode(ctx)
+  const token = crypto.randomUUID()
+
+  const roomId = await ctx.db.insert('rooms', {
+    code,
+    status: 'lobby',
+    roundIndex: 0,
+    numDecks: 1,
+    deck: [],
+    discardTop: null,
+    turnOrder: [],
+    currentTurnIndex: 0,
+    hasDrawnThisTurn: false,
+    hostPlayerId: null,
+    isPublic,
+  })
+
+  const playerId = await ctx.db.insert('players', {
+    roomId,
+    name,
+    token,
+    seatIndex: 0,
+    hand: [],
+    ...(userId ? { userId } : {}),
+  })
+
+  await ctx.db.patch('rooms', roomId, { hostPlayerId: playerId })
+
+  return { roomCode: code, token, playerId }
+}
+
 export const createRoom = mutation({
   // hostName já não se usa (o nome vem da conta); fica aceite para versões antigas da app.
   args: { hostName: v.optional(v.string()), isPublic: v.optional(v.boolean()) },
   handler: async (ctx, { isPublic = true }) => {
     const { userId, name } = await resolveSeatIdentity(ctx)
+    return await createLobby(ctx, userId, name, isPublic)
+  },
+})
 
-    const code = await generateUniqueCode(ctx)
-    const token = crypto.randomUUID()
+/**
+ * Revanche no fim do jogo: o primeiro a pedir cria a sala nova (e fica anfitrião);
+ * os outros entram nela. Devolve o lugar na sala nova.
+ */
+export const rematch = mutation({
+  args: { code: v.string(), token: v.string() },
+  handler: async (ctx, { code, token }) => {
+    const { userId, name } = await resolveSeatIdentity(ctx)
+    const room = await ctx.db
+      .query('rooms')
+      .withIndex('by_code', (q) => q.eq('code', code.toUpperCase()))
+      .unique()
+    if (!room) throw new ConvexError('Sala não encontrada.')
+    const seat = await ctx.db
+      .query('players')
+      .withIndex('by_token', (q) => q.eq('token', token))
+      .unique()
+    if (!seat || seat.roomId !== room._id) throw new ConvexError('Não estavas neste jogo.')
+    if (room.status !== 'game_finished') throw new ConvexError('O jogo ainda não terminou.')
 
-    const roomId = await ctx.db.insert('rooms', {
-      code,
-      status: 'lobby',
-      roundIndex: 0,
-      numDecks: 1,
-      deck: [],
-      discardTop: null,
-      turnOrder: [],
-      currentTurnIndex: 0,
-      hasDrawnThisTurn: false,
-      hostPlayerId: null,
-      isPublic,
-    })
-
+    if (!room.rematchCode) {
+      const created = await createLobby(ctx, userId, name, room.isPublic ?? false)
+      await ctx.db.patch('rooms', room._id, { rematchCode: created.roomCode })
+      return created
+    }
+    const next = await ctx.db
+      .query('rooms')
+      .withIndex('by_code', (q) => q.eq('code', room.rematchCode!))
+      .unique()
+    if (!next) throw new ConvexError('A sala da revanche já não existe.')
+    const players = await ctx.db
+      .query('players')
+      .withIndex('by_room', (q) => q.eq('roomId', next._id))
+      .collect()
+    const mine = players.find((p) => p.userId === userId)
+    if (mine) return { roomCode: next.code, token: mine.token, playerId: mine._id }
+    if (next.status !== 'lobby') throw new ConvexError('A revanche já começou.')
+    if (players.length >= 6) throw new ConvexError('Sala cheia (máximo 6 jogadores).')
+    const newToken = crypto.randomUUID()
     const playerId = await ctx.db.insert('players', {
-      roomId,
+      roomId: next._id,
       name,
-      token,
-      seatIndex: 0,
+      token: newToken,
+      seatIndex: players.length,
       hand: [],
-      ...(userId ? { userId } : {}),
+      userId,
     })
-
-    await ctx.db.patch('rooms', roomId, { hostPlayerId: playerId })
-
-    return { roomCode: code, token, playerId }
+    return { roomCode: next.code, token: newToken, playerId }
   },
 })
 
@@ -145,6 +200,7 @@ export const getRoomState = query({
       claims: room.claims ?? [],
       lastClaim: room.lastClaim ?? null,
       isPublic: room.isPublic ?? false,
+      rematchCode: room.rematchCode ?? null,
       players: await Promise.all(
         players.map(async (p) => {
           const user = p.userId ? await ctx.db.get('users', p.userId) : null
@@ -156,6 +212,7 @@ export const getRoomState = query({
             hasOpened: p.hasOpened ?? false,
             total: (p.scores ?? []).reduce((a, b) => a + b, 0),
             imageUrl: user?.imageId ? await ctx.storage.getUrl(user.imageId) : null,
+            reaction: p.reaction ?? null,
           }
         }),
       ),

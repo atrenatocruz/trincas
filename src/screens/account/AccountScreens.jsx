@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useAuthActions } from '@convex-dev/auth/react'
+import { useMutation } from 'convex/react'
+import { api } from '../../../convex/_generated/api'
 import { useAccount } from '../../account/useAccount.js'
 import { AuthScreen } from './AuthScreen.jsx'
 import { ProfileEditScreen } from './ProfileEditScreen.jsx'
@@ -10,6 +12,7 @@ export function AccountScreens({ onExit }) {
   const { me, isLoading } = useAccount()
   const { signOut } = useAuthActions()
   const [editing, setEditing] = useState(false)
+  const deleteAccount = useMutation(api.users.deleteAccount)
 
   if (isLoading) {
     return <p className="pt-24 text-center font-body text-paper/70">A carregar…</p>
@@ -21,9 +24,23 @@ export function AccountScreens({ onExit }) {
     void signOut()
   }
 
+  async function handleDeleteAccount() {
+    await deleteAccount({})
+    onExit()
+    void signOut()
+  }
+
   if (!me.username) {
     return <ProfileEditScreen me={me} isOnboarding onDone={() => {}} onSignOut={handleSignOut} />
   }
   if (editing) return <ProfileEditScreen me={me} onDone={() => setEditing(false)} />
-  return <ProfileScreen me={me} onBack={onExit} onEdit={() => setEditing(true)} onSignOut={handleSignOut} />
+  return (
+    <ProfileScreen
+      me={me}
+      onBack={onExit}
+      onEdit={() => setEditing(true)}
+      onSignOut={handleSignOut}
+      onDeleteAccount={handleDeleteAccount}
+    />
+  )
 }

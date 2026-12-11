@@ -49,7 +49,10 @@ export function OpeningTray({
           <span className="font-semibold">Os teus grupos ({groups.length})</span>
           {missing ? ` · ${missing}` : ' · prontos para abrir ✓'}
         </span>
-        <span aria-hidden="true" className="shrink-0 whitespace-nowrap font-body text-sm font-semibold text-ink-soft">
+        <span
+          aria-hidden="true"
+          className="shrink-0 whitespace-nowrap font-body text-sm font-semibold text-ink-soft"
+        >
           ▴ Mostrar
         </span>
       </button>

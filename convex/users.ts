@@ -98,3 +98,88 @@ export const searchByUsername = query({
     return await Promise.all(others.map((u) => publicProfile(ctx, u)))
   },
 })
+
+/**
+ * Apaga a conta e os dados pessoais (exigido pela App Store). Nos jogos que ainda
+ * decorrem o lugar fica, sem ligação à conta. Os jogos guardados por esta conta
+ * saem do histórico de todos; nos jogos de outros, o nome fica mas sem ligação.
+ */
+export const deleteAccount = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await requireUserId(ctx)
+    const user = await ctx.db.get(userId)
+
+    // Histórico: participações próprias e jogos guardados por esta conta.
+    const participations = await ctx.db
+      .query('gameParticipants')
+      .withIndex('by_user_finishedAt', (q) => q.eq('userId', userId))
+      .collect()
+    for (const part of participations) {
+      const game = await ctx.db.get(part.gameId)
+      if (game && game.ownerId !== userId) {
+        await ctx.db.patch(game._id, {
+          players: game.players.map(({ userId: id, ...rest }) =>
+            id === userId ? rest : { ...rest, userId: id },
+          ),
+        })
+      }
+      await ctx.db.delete(part._id)
+    }
+    const owned = await ctx.db
+      .query('games')
+      .withIndex('by_owner_localId', (q) => q.eq('ownerId', userId))
+      .collect()
+    for (const game of owned) {
+      for (const p of game.players) {
+        if (!p.userId) continue
+        const rows = await ctx.db
+          .query('gameParticipants')
+          .withIndex('by_user_finishedAt', (q) => q.eq('userId', p.userId!))
+          .collect()
+        for (const row of rows) if (row.gameId === game._id) await ctx.db.delete(row._id)
+      }
+      await ctx.db.delete(game._id)
+    }
+
+    // Lugares em salas: ficam, mas sem a conta.
+    const seats = await ctx.db
+      .query('players')
+      .withIndex('by_user', (q) => q.eq('userId', userId))
+      .collect()
+    for (const seat of seats) await ctx.db.patch(seat._id, { userId: undefined })
+
+    for (const t of await ctx.db
+      .query('pushTokens')
+      .withIndex('by_user', (q) => q.eq('userId', userId))
+      .collect())
+      await ctx.db.delete(t._id)
+
+    // Sessão e credenciais (tabelas do Convex Auth).
+    for (const session of await ctx.db
+      .query('authSessions')
+      .withIndex('userId', (q) => q.eq('userId', userId))
+      .collect()) {
+      for (const rt of await ctx.db
+        .query('authRefreshTokens')
+        .withIndex('sessionId', (q) => q.eq('sessionId', session._id))
+        .collect())
+        await ctx.db.delete(rt._id)
+      await ctx.db.delete(session._id)
+    }
+    for (const account of await ctx.db
+      .query('authAccounts')
+      .withIndex('userIdAndProvider', (q) => q.eq('userId', userId))
+      .collect()) {
+      for (const code of await ctx.db
+        .query('authVerificationCodes')
+        .withIndex('accountId', (q) => q.eq('accountId', account._id))
+        .collect())
+        await ctx.db.delete(code._id)
+      await ctx.db.delete(account._id)
+    }
+
+    if (user?.imageId) await ctx.storage.delete(user.imageId)
+    await ctx.db.delete(userId)
+  },
+})

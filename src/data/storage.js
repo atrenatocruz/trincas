@@ -96,6 +96,12 @@ export function loadOnlineSeatTokens() {
   return safeParse(safeGetItem(ONLINE_SEATS_KEY), []).map((seat) => seat.token)
 }
 
+/** Token do lugar guardado neste aparelho para uma sala (ou null). */
+export function seatTokenFor(roomCode) {
+  const seat = safeParse(safeGetItem(ONLINE_SEATS_KEY), []).find((s) => s.roomCode === roomCode)
+  return seat?.token ?? null
+}
+
 export function rememberOnlineSeat(roomCode, token) {
   const seats = safeParse(safeGetItem(ONLINE_SEATS_KEY), []).filter((seat) => seat.token !== token)
   const next = [{ roomCode, token }, ...seats].slice(0, MAX_ONLINE_SEATS)

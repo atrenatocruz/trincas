@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PlayingCard } from '../../../components/PlayingCard.jsx'
 import { cardName } from './cards.js'
 
@@ -47,6 +47,32 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
     el.addEventListener('touchmove', block, { passive: false })
     return () => el.removeEventListener('touchmove', block)
   }, [])
+
+  // Quando entram, saem ou se reordenam cartas, as outras deslizam para o lugar novo (em vez de saltar).
+  const lastPos = useRef(new Map())
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const next = new Map()
+    const animate = !drag && !settle && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    for (const button of el.querySelectorAll('[data-hand-card]')) {
+      const id = button.dataset.handCard
+      const pos = { x: button.offsetLeft, y: button.offsetTop }
+      next.set(id, pos)
+      const before = lastPos.current.get(id)
+      if (!animate || !before) continue
+      const dx = before.x - pos.x
+      const dy = before.y - pos.y
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue
+      button
+        .querySelector('svg')
+        ?.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+          duration: 340,
+          easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+        })
+    }
+    lastPos.current = next
+  })
 
   useEffect(() => {
     if (!settle) return
@@ -149,6 +175,7 @@ export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedI
             return (
               <button
                 key={card.id}
+                data-hand-card={card.id}
                 type="button"
                 disabled={disabled}
                 onPointerDown={(e) => onPointerDown(e, i, card.id)}

@@ -12,6 +12,11 @@ import { useHandLayout } from './game/useHandLayout.js'
 import { Table } from './game/Table.jsx'
 import { OpeningTray } from './game/OpeningTray.jsx'
 import { RoundEnd } from './game/RoundEnd.jsx'
+import { REACTIONS, useLiveReactions } from './game/reactions.js'
+import { useSound, useSoundOnChange } from './game/sounds.js'
+import { useCardFlights } from './game/cardFlights.jsx'
+import { TurnBanner } from './game/TurnBanner.jsx'
+import { Emoji } from './game/Emoji.jsx'
 import { cardName } from './game/cards.js'
 
 const SCREEN_HEIGHT = 'h-[calc(100svh-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'
@@ -38,7 +43,7 @@ function useNewCardId(hand) {
   return newCardId
 }
 
-export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }) {
+export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, onSwitchRoom }) {
   const roomState = useQuery(api.rooms.getRoomState, { code: roomCode })
   const myHand = useQuery(api.game.getMyHand, { code: roomCode, token })
   const drawFromStock = useMutation(api.game.drawFromStock)
@@ -48,6 +53,19 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   const layOff = useMutation(api.game.layOff)
   const toggleDiscardClaim = useMutation(api.game.toggleDiscardClaim)
   const startNextRound = useMutation(api.game.startNextRound)
+  const rematch = useMutation(api.rooms.rematch)
+  const react = useMutation(api.game.react)
+  const [bursts, setBursts] = useState([])
+  const showBurst = (emoji, name) => {
+    const id = Math.random()
+    setBursts((b) => [...b.slice(-4), { id, emoji, name, x: 30 + Math.random() * 40 }])
+    setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1300)
+  }
+  const reactions = useLiveReactions(roomState?.players, (p) => {
+    if (p.id !== myPlayerId) showBurst(p.reaction.emoji, p.name)
+  })
+  const cardFlights = useCardFlights(roomState, myHand, myPlayerId)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const [selectedIds, setSelectedIds] = useState([])
   const [opening, setOpening] = useState(false)
@@ -71,19 +89,32 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   const myTurnNow =
     roomState?.status === 'in_progress' && roomState.turnOrder[roomState.currentTurnIndex] === myPlayerId
   const [turnFlash, setTurnFlash] = useState(false)
+  const sound = useSound()
   useEffect(() => {
     if (!myTurnNow) return
+    sound.play('turn')
     // Vibração nativa na app iOS; no browser usa navigator.vibrate (Android).
     Haptics.notification({ type: NotificationType.Warning }).catch(() => {})
     setTurnFlash(true)
     const previousTitle = document.title
     document.title = '● A tua vez — Trincas'
-    const id = setTimeout(() => setTurnFlash(false), 1800)
+    const id = setTimeout(() => setTurnFlash(false), 1900)
     return () => {
       clearTimeout(id)
       document.title = previousTitle
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myTurnNow])
+
+  // Sons da mesa: alguém descarta, abre/encaixa, ou eu tiro uma carta.
+  useSoundOnChange(roomState?.discardTop?.id, 'discard', sound.play)
+  useSoundOnChange(
+    roomState?.melds?.reduce((n, m) => n + m.cards.length, 0),
+    'meld',
+    sound.play,
+    (before, after) => after > before,
+  )
+  useSoundOnChange(myHand?.length, 'draw', sound.play, (before, after) => after > before)
 
   const turnKey = `${roomState?.roundIndex}-${roomState?.currentTurnIndex}-${roomState?.status}`
   useEffect(() => {
@@ -144,6 +175,8 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
         busy={busy}
         onNext={() => run(() => startNextRound({ code: roomCode, token }))}
         onExit={onExit}
+        rematchCode={roomState.rematchCode}
+        onRematch={() => run(async () => onSwitchRoom(await rematch({ code: roomCode, token })))}
       />
     )
   }
@@ -220,6 +253,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
         type="button"
         disabled={step !== 'draw' || busy}
         onClick={() => run(() => drawFromStock({ code: roomCode, token }))}
+        data-pile="stock"
         className={`relative rounded-md ${step === 'draw' ? 'ring-2 ring-gold-light' : ''}`}
         aria-label={`Tirar do baralho (${roomState.stockCount} cartas)`}
       >
@@ -232,6 +266,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
         type="button"
         disabled={step !== 'draw' || !roomState.discardTop || me.hasOpened || busy}
         onClick={() => run(() => drawFromDiscard({ code: roomCode, token }))}
+        data-pile="discard"
         className={`rounded-md ${
           step === 'draw' && roomState.discardTop && !me.hasOpened ? 'ring-2 ring-gold-light' : ''
         } ${me.hasOpened ? 'opacity-50' : ''}`}
@@ -267,30 +302,117 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
       </header>
 
       {/* Adversários */}
-      <div className="mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-        {others.map((p) => {
-          const theirTurn = p.id === currentPlayerId
-          return (
-            <div
-              key={p.id}
-              className={`flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 ${
-                theirTurn ? 'bg-gold-light text-felt-dark' : 'bg-paper/10 text-paper'
-              }`}
-            >
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full font-display text-xs font-bold ${
-                  theirTurn ? 'bg-felt-dark text-gold-light' : 'bg-paper/20'
+      <div className="relative">
+        <div className="mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+          {others.map((p) => {
+            const theirTurn = p.id === currentPlayerId
+            return (
+              <div
+                key={p.id}
+                data-player-chip={p.id}
+                className={`flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 ${
+                  theirTurn ? 'bg-gold-light text-felt-dark' : 'bg-paper/10 text-paper'
                 }`}
               >
-                {p.handCount}
-              </span>
-              <span className="max-w-[7rem] truncate font-body text-sm font-semibold">{p.name}</span>
-              {p.hasOpened && (
-                <span className="font-body text-[10px] font-bold uppercase opacity-70">abriu</span>
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-full font-display text-xs font-bold ${
+                    theirTurn ? 'bg-felt-dark text-gold-light' : 'bg-paper/20'
+                  }`}
+                >
+                  {p.handCount}
+                </span>
+                <span className="max-w-[7rem] truncate font-body text-sm font-semibold">{p.name}</span>
+                {p.hasOpened && (
+                  <span className="font-body text-[10px] font-bold uppercase opacity-70">abriu</span>
+                )}
+                {reactions[p.id] && (
+                  <span key={reactions[p.id].key} className="reaction-pop leading-none" role="img">
+                    <Emoji emoji={reactions[p.id].emoji} size={22} />
+                  </span>
+                )}
+              </div>
+            )
+          })}
+          <button
+            type="button"
+            onClick={sound.toggle}
+            aria-pressed={sound.enabled}
+            aria-label={sound.enabled ? 'Desligar som' : 'Ligar som'}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper/10 text-paper"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 9.5h3l4.5-4v13l-4.5-4H4z" />
+              {sound.enabled ? (
+                <>
+                  <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+                  <path d="M18.5 6.5a8 8 0 0 1 0 11" />
+                </>
+              ) : (
+                <path d="M16 9.5l5 5M21 9.5l-5 5" />
               )}
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPickerOpen((o) => !o)}
+            aria-expanded={pickerOpen}
+            aria-label="Reagir"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${
+              pickerOpen ? 'bg-paper text-felt-dark' : 'bg-paper/10 text-paper'
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M20.5 11.5A8.5 8.5 0 1 1 12.5 3.5" />
+              <path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8" />
+              <path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" />
+              <path d="M19 2.5v5M16.5 5h5" />
+            </svg>
+          </button>
+        </div>
+        {pickerOpen && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setPickerOpen(false)} />
+            <div
+              role="group"
+              aria-label="Reações"
+              className="reaction-picker absolute right-3 top-full z-30 mt-3 flex gap-0.5 rounded-full bg-paper/95 p-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.55),0_0_0_1px_rgb(255_255_255/0.6)_inset] backdrop-blur-xl"
+            >
+              {REACTIONS.map((emoji, i) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  aria-label={`Reagir ${emoji}`}
+                  onClick={() => {
+                    setPickerOpen(false)
+                    showBurst(emoji, null)
+                    react({ code: roomCode, token, emoji }).catch(() => {})
+                  }}
+                  style={{ animationDelay: `${40 + i * 30}ms` }}
+                  className="reaction-option flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-200 ease-out hover:-translate-y-1 hover:scale-110 active:scale-90"
+                >
+                  <Emoji emoji={emoji} size={38} />
+                </button>
+              ))}
             </div>
-          )
-        })}
+          </>
+        )}
       </div>
 
       {/* Mesa */}
@@ -498,16 +620,27 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
         )}
       </div>
 
-      {turnFlash && (
+      {cardFlights}
+
+      {bursts.map((b) => (
         <div
+          key={b.id}
           aria-hidden="true"
-          className="turn-flash pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-ink/35"
+          className="reaction-burst pointer-events-none fixed bottom-[38%] z-50 flex -translate-x-1/2 flex-col items-center"
+          style={{ left: `${b.x}%` }}
         >
-          <div className="rounded-card bg-gold-light px-8 py-5 text-center shadow-stack ring-4 ring-paper/60">
-            <p className="font-display text-3xl font-bold text-ink">É a tua vez!</p>
-          </div>
+          <span className="drop-shadow-[0_10px_18px_rgb(0_0_0/0.45)]">
+            <Emoji emoji={b.emoji} size={104} />
+          </span>
+          {b.name && (
+            <span className="mt-1 rounded-full bg-ink/70 px-2.5 py-0.5 font-body text-xs font-semibold text-paper backdrop-blur">
+              {b.name}
+            </span>
+          )}
         </div>
-      )}
+      ))}
+
+      {turnFlash && <TurnBanner round={roomState.roundIndex + 1} />}
 
       {toast && (
         <div

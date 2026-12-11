@@ -5,6 +5,7 @@ import { ConvexAuthProvider } from '@convex-dev/auth/react'
 import './index.css'
 import App from './App.jsx'
 import { AccountProvider } from './account/AccountProvider.jsx'
+import { PushRegistration } from './account/usePushNotifications.js'
 import { registerSW } from 'virtual:pwa-register'
 import { Capacitor } from '@capacitor/core'
 import { StatusBar, Style } from '@capacitor/status-bar'
@@ -24,6 +25,7 @@ createRoot(document.getElementById('root')).render(
     {convexUrl ? (
       <ConvexAuthProvider client={new ConvexReactClient(convexUrl)}>
         <AccountProvider>
+          <PushRegistration />
           <App />
         </AccountProvider>
       </ConvexAuthProvider>

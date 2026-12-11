@@ -114,10 +114,16 @@ function CardBack() {
   )
 }
 
-export function PlayingCard({ card, faceDown = false, className = 'w-20' }) {
+export function PlayingCard({ card, faceDown = false, className = 'w-20', ...rest }) {
   if (!faceDown && !card) return null
   return (
-    <svg viewBox="0 0 100 140" className={`${className} h-auto drop-shadow-md`} role="img" aria-hidden="true">
+    <svg
+      viewBox="0 0 100 140"
+      className={`${className} h-auto drop-shadow-md`}
+      role="img"
+      aria-hidden="true"
+      {...rest}
+    >
       {faceDown ? (
         <CardBack />
       ) : (

@@ -11,6 +11,9 @@
       "launchShowDuration": 600,
       "backgroundColor": "#2F4A3C",
       "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": []
     }
   }
 }

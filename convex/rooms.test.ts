@@ -26,7 +26,16 @@ test('createRoom creates a room with the host as seat 0', async () => {
   expect(state.status).toBe('lobby')
   expect(state.hostPlayerId).toBe(playerId)
   expect(state.players).toEqual([
-    { id: playerId, name: 'Ana', seatIndex: 0, handCount: 0, hasOpened: false, total: 0, imageUrl: null },
+    {
+      id: playerId,
+      name: 'Ana',
+      seatIndex: 0,
+      handCount: 0,
+      hasOpened: false,
+      total: 0,
+      imageUrl: null,
+      reaction: null,
+    },
   ])
 })
 

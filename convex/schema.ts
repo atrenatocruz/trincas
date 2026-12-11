@@ -91,6 +91,8 @@ export default defineSchema({
     claims: v.optional(v.array(v.id('players'))),
     lastClaim: v.optional(v.object({ playerId: v.id('players'), card })),
     isPublic: v.optional(v.boolean()),
+    // Revanche: código da sala nova criada no fim deste jogo.
+    rematchCode: v.optional(v.string()),
   })
     .index('by_code', ['code'])
     .index('by_public_status', ['isPublic', 'status']),
@@ -106,8 +108,20 @@ export default defineSchema({
     hasOpened: v.optional(v.boolean()),
     // Pontos por ronda já terminada.
     scores: v.optional(v.array(v.number())),
+    // Última reação rápida (emoji), mostrada uns segundos junto ao nome.
+    reaction: v.optional(v.object({ emoji: v.string(), at: v.number() })),
   })
     .index('by_room', ['roomId'])
     .index('by_token', ['token'])
     .index('by_user', ['userId']),
+
+  // Aparelhos (iOS) que recebem a notificação "É a tua vez".
+  pushTokens: defineTable({
+    userId: v.id('users'),
+    token: v.string(),
+    platform: v.literal('ios'),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_token', ['token']),
 })

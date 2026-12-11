@@ -5,6 +5,7 @@ import { v, ConvexError } from 'convex/values'
 import { buildDeck, shuffle, deriveNumDecks, dealHands, Card } from './lib/deck'
 import { CARDS_DEALT_BY_ROUND, TOTAL_ROUNDS } from './lib/rounds'
 import { recordGame } from './games'
+import { notifyTurn } from './push'
 import { applyLayOff, cardPoints, isDiscardBlocked, ROUND_REQUIREMENTS, validateOpening } from './lib/melds'
 
 async function findRoom(ctx: QueryCtx, code: string) {
@@ -62,6 +63,7 @@ async function dealRound(
     claims: [],
     lastClaim: undefined,
   })
+  await notifyTurn(ctx, players[roundIndex % players.length]._id, room.code)
 }
 
 export const startGame = mutation({
@@ -287,11 +289,13 @@ export const discardCard = mutation({
       }
     }
 
+    const nextTurnIndex = (room.currentTurnIndex + 1) % room.turnOrder.length
+    await notifyTurn(ctx, room.turnOrder[nextTurnIndex], room.code)
     await ctx.db.patch('rooms', room._id, {
       discardTop: discarded,
       discardPile,
       discardTopOwnerId: player._id,
-      currentTurnIndex: (room.currentTurnIndex + 1) % room.turnOrder.length,
+      currentTurnIndex: nextTurnIndex,
       hasDrawnThisTurn: false,
       openedThisTurn: false,
       claimOpen: false,
@@ -398,3 +402,18 @@ async function recordOnlineGame(ctx: MutationCtx, room: Doc<'rooms'>, players: D
     })),
   })
 }
+
+/** Reações rápidas permitidas durante o jogo. */
+export const REACTIONS = ['😂', '👏', '😤', '😱', '🔥', '💩']
+
+/** Mostra um emoji junto ao teu nome durante uns segundos (para todos). */
+export const react = mutation({
+  args: { code: v.string(), token: v.string(), emoji: v.string() },
+  handler: async (ctx, { code, token, emoji }) => {
+    if (!REACTIONS.includes(emoji)) throw new ConvexError('Reação inválida.')
+    const { player } = await loadRoomAndPlayer(ctx, code, token)
+    const now = Date.now()
+    if (player.reaction && now - player.reaction.at < 1000) return // evita enxurradas
+    await ctx.db.patch('players', player._id, { reaction: { emoji, at: now } })
+  },
+})
