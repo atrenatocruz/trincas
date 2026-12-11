@@ -4,6 +4,7 @@ import { cardName } from './cards.js'
 
 const CARD_WIDTH = 68
 const MIN_VISIBLE = 22 // parte mínima de cada carta que fica à vista (área de toque)
+const DRAG_THRESHOLD = 8 // px na horizontal antes de começar a arrastar (abaixo disso é um toque)
 
 function useWidth(ref) {
   const [width, setWidth] = useState(0)
@@ -16,46 +17,179 @@ function useWidth(ref) {
   return width
 }
 
+/** Quantas filas e quantas cartas por fila: numa fila só cabem cartas com pelo menos MIN_VISIBLE à vista. */
+function rowLayout(n, width) {
+  if (!width || n === 0) return { perRow: Math.max(n, 1), rows: 1 }
+  const fit = Math.max(1, Math.floor((width - CARD_WIDTH) / MIN_VISIBLE) + 1)
+  const rows = Math.ceil(n / fit)
+  return { perRow: Math.ceil(n / rows), rows }
+}
+
 /**
- * Mão em leque numa só linha: as cartas sobrepõem-se só o necessário para caber.
- * Tocar numa carta seleciona-a (sobe). `blockedIds`: não se podem descartar.
+ * Mão em leque: as cartas sobrepõem-se só o necessário para caber; com muitas cartas, passa a 2 (ou mais) filas.
+ * Tocar numa carta seleciona-a (sobe). Arrastar para os lados muda a ordem (`onMove`).
+ * `blockedIds`: não se podem descartar.
  */
-export function Hand({ cards, selectedIds, onToggle, newCardId, blockedIds = [], disabled = false }) {
+export function Hand({ cards, selectedIds, onToggle, onMove, newCardId, blockedIds = [], disabled = false }) {
   const ref = useRef(null)
   const width = useWidth(ref)
+  const [drag, setDrag] = useState(null) // { id, from, startX, startY, dx, dy, active }
+  // Ao largar: a carta parte de onde o dedo a deixou (sem salto) e desliza para o lugar novo.
+  const [settle, setSettle] = useState(null) // { id, x, y }
+  const suppressClick = useRef(false)
+  const dragActive = useRef(false)
+
+  // Enquanto se arrasta, o browser não pode começar a fazer scroll (isso cancelava o arrasto).
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const block = (e) => dragActive.current && e.cancelable && e.preventDefault()
+    el.addEventListener('touchmove', block, { passive: false })
+    return () => el.removeEventListener('touchmove', block)
+  }, [])
+
+  useEffect(() => {
+    if (!settle) return
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setSettle(null)))
+    return () => cancelAnimationFrame(id)
+  }, [settle])
   const n = cards.length
+  const { perRow } = rowLayout(n, width)
+  // As filas têm todas o mesmo espaçamento (o da fila mais cheia), para as cartas alinharem.
   const step =
-    n > 1 && width ? Math.max(MIN_VISIBLE, Math.min(CARD_WIDTH + 4, (width - CARD_WIDTH) / (n - 1))) : 0
-  const cardWidth =
-    step === MIN_VISIBLE && width ? Math.min(CARD_WIDTH, width - MIN_VISIBLE * (n - 1)) : CARD_WIDTH
+    perRow > 1 && width
+      ? Math.max(MIN_VISIBLE, Math.min(CARD_WIDTH + 4, (width - CARD_WIDTH) / (perRow - 1)))
+      : 0
+  const cardWidth = CARD_WIDTH
+  const rowOf = (i) => Math.floor(i / perRow)
+  const rows = []
+  for (let start = 0; start < n; start += perRow)
+    rows.push(cards.slice(start, start + perRow).map((c, k) => [c, start + k]))
+
+  const multiRow = rows.length > 1
+  const rowHeight = cardWidth * 1.4 + 4 // altura da carta (100×140) + espaço entre filas
+  // Posição de cada lugar (relativa), para mover cartas entre filas. Filas mais curtas ficam centradas.
+  function pos(i) {
+    const row = rowOf(i)
+    const len = Math.min(perRow, n - row * perRow)
+    return { x: ((perRow - len) * step) / 2 + (i - row * perRow) * step, y: row * rowHeight }
+  }
+
+  // Lugar onde a carta cai: o mais perto de onde ela está (em qualquer direção, também noutra fila).
+  let target = null
+  if (drag?.active && step) {
+    const start = pos(drag.from)
+    const row = Math.max(0, Math.min(rows.length - 1, Math.round((start.y + drag.dy) / rowHeight)))
+    const len = Math.min(perRow, n - row * perRow)
+    const offset = ((perRow - len) * step) / 2
+    const col = Math.max(0, Math.min(len - 1, Math.round((start.x + drag.dx - offset) / step)))
+    target = Math.max(0, Math.min(n - 1, row * perRow + col))
+  }
+
+  function onPointerDown(e, index, id) {
+    suppressClick.current = false // um toque novo nunca é o fim de um arrasto antigo
+    if (disabled || !onMove || e.button > 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setSettle(null)
+    setDrag({ id, from: index, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, active: false })
+  }
+  function onPointerMove(e) {
+    if (!drag) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    // Numa fila só, o arrasto começa na horizontal (o vertical continua a fazer scroll); com várias filas, em qualquer direção.
+    const moved = multiRow ? Math.hypot(dx, dy) : Math.abs(dx)
+    if (!drag.active && moved < DRAG_THRESHOLD) return
+    dragActive.current = true
+    setDrag({ ...drag, dx, dy: multiRow ? dy : Math.max(-40, Math.min(12, dy)), active: true })
+  }
+  function endDrag() {
+    dragActive.current = false
+    setDrag(null)
+  }
+  function onPointerUp() {
+    if (!drag) return
+    if (drag.active) {
+      suppressClick.current = true
+      const to = target ?? drag.from
+      // No sítio novo, a carta começa exatamente onde estava no ecrã e desliza para o lugar.
+      const a = pos(drag.from)
+      const b = pos(to)
+      setSettle({ id: drag.id, x: a.x + drag.dx - b.x, y: a.y + drag.dy - 10 - b.y })
+      if (to !== drag.from) onMove(drag.id, to)
+    }
+    endDrag()
+  }
+
+  // Durante o arrasto, as outras cartas abrem espaço onde a carta vai cair.
+  function shiftFor(i) {
+    const none = { x: 0, y: 0 }
+    if (target === null || i === drag.from) return none
+    let next = i
+    if (drag.from < target && i > drag.from && i <= target) next = i - 1
+    else if (drag.from > target && i < drag.from && i >= target) next = i + 1
+    if (next === i) return none
+    const a = pos(i)
+    const b = pos(next)
+    return { x: b.x - a.x, y: b.y - a.y }
+  }
 
   return (
-    <div ref={ref} className="flex justify-center px-3 pt-5">
-      {cards.map((card, i) => {
-        const selected = selectedIds.includes(card.id)
-        return (
-          <button
-            key={card.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => onToggle(card.id)}
-            aria-pressed={selected}
-            aria-label={cardName(card)}
-            style={{ marginLeft: i === 0 ? 0 : step - cardWidth, width: cardWidth }}
-            className={`relative shrink-0 transition-transform duration-150 ${selected ? '-translate-y-4' : ''}`}
-          >
-            <PlayingCard
-              card={card}
-              className={`w-full rounded-md ${selected ? 'ring-2 ring-gold-light' : ''} ${
-                blockedIds.includes(card.id) ? 'opacity-70' : ''
-              }`}
-            />
-            {card.id === newCardId && (
-              <span className="absolute -top-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-gold-light shadow" />
-            )}
-          </button>
-        )
-      })}
+    <div ref={ref} className="space-y-1 px-3 pt-5">
+      {rows.map((row, r) => (
+        <div key={r} className="flex justify-center">
+          {row.map(([card, i], k) => {
+            const selected = selectedIds.includes(card.id)
+            const dragging = drag?.active && drag.id === card.id
+            const settling = settle?.id === card.id
+            const restY = selected ? -16 : 0
+            const shift = dragging || settling ? null : shiftFor(i)
+            const x = dragging ? drag.dx : settling ? settle.x : shift.x
+            const y = dragging ? drag.dy - 10 : settling ? settle.y : restY + shift.y
+            return (
+              <button
+                key={card.id}
+                type="button"
+                disabled={disabled}
+                onPointerDown={(e) => onPointerDown(e, i, card.id)}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={endDrag}
+                onClick={() => {
+                  if (suppressClick.current) {
+                    suppressClick.current = false
+                    return
+                  }
+                  onToggle(card.id)
+                }}
+                aria-pressed={selected}
+                aria-label={cardName(card)}
+                style={{
+                  marginLeft: k === 0 ? 0 : step - cardWidth,
+                  width: cardWidth,
+                  transform: `translate(${x}px, ${y}px)${dragging ? ' scale(1.06)' : ''}`,
+                  // Ao largar, tudo fica no sítio num frame sem animação; depois só a carta largada desliza.
+                  transition: dragging || settle ? 'none' : 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+                  zIndex: dragging || settling ? 50 : undefined,
+                  willChange: drag ? 'transform' : undefined,
+                  touchAction: onMove ? (multiRow ? 'none' : 'pan-y') : undefined,
+                }}
+                className="relative shrink-0 select-none"
+              >
+                <PlayingCard
+                  card={card}
+                  className={`pointer-events-none w-full rounded-md ${selected ? 'ring-2 ring-gold-light' : ''} ${
+                    blockedIds.includes(card.id) ? 'opacity-70' : ''
+                  } ${dragging ? 'shadow-stack' : ''}`}
+                />
+                {card.id === newCardId && (
+                  <span className="absolute -top-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-gold-light shadow" />
+                )}
+              </button>
+            )
+          })}
+        </div>
+      ))}
     </div>
   )
 }

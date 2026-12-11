@@ -30,7 +30,6 @@ export function OnlineLobbyScreen({ identity, roomState, initialRoomCode, onIden
 function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
   const { me } = useAccount()
   const profile = me?.username ? me : null
-  const [name, setName] = useState('')
   const [code, setCode] = useState(initialRoomCode ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,10 +41,6 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
 
   async function enter(action) {
     setError('')
-    if (!profile && !name.trim()) {
-      setError('Escreve o teu nome.')
-      return
-    }
     setBusy(true)
     try {
       const { roomCode, token, playerId } = await action()
@@ -61,9 +56,8 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
     }
   }
 
-  const nameArg = profile ? {} : { name: name.trim() }
-  const create = () => enter(() => createRoom({ isPublic, ...(profile ? {} : { hostName: name.trim() }) }))
-  const join = (roomCode = code) => enter(() => joinRoom({ code: roomCode, ...nameArg }))
+  const create = () => enter(() => createRoom({ isPublic }))
+  const join = (roomCode = code) => enter(() => joinRoom({ code: roomCode }))
   const resume = (room) => {
     window.history.replaceState(
       null,
@@ -181,29 +175,11 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
         )}
 
         <div className="rounded-card bg-paper p-6 shadow-stack">
-          {profile ? (
+          {profile && (
             <div className="mb-5 flex items-center gap-3 rounded-lg bg-paper-dark/60 px-3 py-2.5">
               <Avatar name={profile.name} imageUrl={profile.imageUrl} size="md" />
               <p className="font-body text-sm text-ink-soft">
                 Vais jogar como <span className="font-semibold text-ink">{profile.name}</span>
-              </p>
-            </div>
-          ) : (
-            <div className="mb-5">
-              <label htmlFor="player-name" className="block font-body text-sm font-medium text-ink-soft">
-                O teu nome
-              </label>
-              <input
-                id="player-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ex: Ana"
-                autoComplete="nickname"
-                maxLength={40}
-                className={`mt-1 ${INPUT}`}
-              />
-              <p className="mt-1 font-body text-xs text-ink-soft">
-                Com conta, os jogos online contam para as tuas estatísticas.
               </p>
             </div>
           )}

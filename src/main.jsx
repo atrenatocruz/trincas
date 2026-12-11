@@ -5,6 +5,10 @@ import { ConvexAuthProvider } from '@convex-dev/auth/react'
 import './index.css'
 import App from './App.jsx'
 import { AccountProvider } from './account/AccountProvider.jsx'
+import { registerSW } from 'virtual:pwa-register'
+
+// Quando há uma versão nova, a app atualiza-se e recarrega sozinha (sem ficar presa à antiga).
+registerSW({ immediate: true })
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL
 

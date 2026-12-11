@@ -4,6 +4,7 @@ import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { PillButton } from '../../components/PillButton.jsx'
 import { Avatar } from '../../account/Avatar.jsx'
+import { publicUrl } from '../../account/publicUrl.js'
 import { friendlyError } from '../../account/errors.js'
 
 const INPUT =
@@ -49,7 +50,7 @@ export function ProfileEditScreen({ me, isOnboarding = false, onDone, onSignOut 
     try {
       const blob = await toSquareJpeg(file)
       const url = await generateUploadUrl()
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob })
+      const res = await fetch(publicUrl(url), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob })
       if (!res.ok) throw new Error('upload failed')
       const { storageId } = await res.json()
       await setPhoto({ storageId })

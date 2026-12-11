@@ -7,12 +7,14 @@ import { PlayingCard } from '../../components/PlayingCard.jsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.jsx'
 import { ROUNDS } from '../../data/rounds.js'
 import { Hand } from './game/Hand.jsx'
+import { useHandLayout } from './game/useHandLayout.js'
 import { Table } from './game/Table.jsx'
 import { OpeningTray } from './game/OpeningTray.jsx'
 import { RoundEnd } from './game/RoundEnd.jsx'
-import { cardName, sortHand } from './game/cards.js'
+import { cardName } from './game/cards.js'
 
 const SCREEN_HEIGHT = 'h-[calc(100svh-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'
+const TALL_SCREEN = 'min-h-[calc(100svh-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'
 const PRIMARY =
   'rounded-full bg-garnet px-5 py-3 font-display font-semibold text-paper shadow-card disabled:opacity-40'
 const SECONDARY =
@@ -46,24 +48,46 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   const toggleDiscardClaim = useMutation(api.game.toggleDiscardClaim)
   const startNextRound = useMutation(api.game.startNextRound)
 
-  const [sortMode, setSortMode] = useState('suit')
   const [selectedIds, setSelectedIds] = useState([])
   const [opening, setOpening] = useState(false)
-  const [groups, setGroups] = useState([])
-  const [jokerEndByGroup, setJokerEndByGroup] = useState({}) // id da 1.ª carta do grupo → 'low' | 'high'
+  // Painel "Os teus grupos" minimizado (fica lembrado neste telemóvel).
+  const [groupsCollapsed, setGroupsCollapsed] = useState(
+    () => localStorage.getItem('trincas:v1:groupsCollapsed') === '1',
+  )
+  useEffect(
+    () => localStorage.setItem('trincas:v1:groupsCollapsed', groupsCollapsed ? '1' : '0'),
+    [groupsCollapsed],
+  )
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmExit, setConfirmExit] = useState(false)
   const [showScores, setShowScores] = useState(false)
   const [endChoice, setEndChoice] = useState(null) // { meldId, swap } quando há duas pontas possíveis
   const newCardId = useNewCardId(myHand)
+  const layout = useHandLayout(roomCode, roomState?.roundIndex ?? 0, myHand)
+
+  // Aviso forte quando passa a ser a minha vez: vibração (onde o telemóvel deixa), faixa grande e título.
+  const myTurnNow =
+    roomState?.status === 'in_progress' && roomState.turnOrder[roomState.currentTurnIndex] === myPlayerId
+  const [turnFlash, setTurnFlash] = useState(false)
+  useEffect(() => {
+    if (!myTurnNow) return
+    navigator.vibrate?.([180, 90, 180])
+    setTurnFlash(true)
+    const previousTitle = document.title
+    document.title = '● A tua vez — Trincas'
+    const id = setTimeout(() => setTurnFlash(false), 1800)
+    return () => {
+      clearTimeout(id)
+      document.title = previousTitle
+    }
+  }, [myTurnNow])
 
   const turnKey = `${roomState?.roundIndex}-${roomState?.currentTurnIndex}-${roomState?.status}`
   useEffect(() => {
-    // Nova jogada ou ronda: limpa seleções e o modo de abrir.
+    // Nova jogada ou ronda: limpa seleções e o modo de abrir (os grupos ficam guardados).
     setSelectedIds([])
     setOpening(false)
-    setGroups([])
   }, [turnKey])
 
   // Avisa quando alguém fica com o descarte fora da vez.
@@ -131,17 +155,15 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   const step = !isMyTurn ? 'wait' : roomState.hasDrawnThisTurn ? 'play' : 'draw'
   const melds = roomState.melds
 
+  const groups = me.hasOpened ? [] : layout.groups
   const stagedIds = groups.flat().map((c) => c.id)
-  const handShown = sortHand(
-    myHand.filter((c) => !stagedIds.includes(c.id)),
-    sortMode,
-  )
+  const handShown = me.hasOpened ? [...layout.loose, ...layout.groups.flat()] : layout.loose
   const selectedCards = selectedIds.map((id) => myHand.find((c) => c.id === id)).filter(Boolean)
   const single = selectedCards.length === 1 ? selectedCards[0] : null
 
   const blockedIds =
     step === 'play' ? myHand.filter((c) => isDiscardBlocked(c, myHand, melds)).map((c) => c.id) : []
-  const canLayOffNow = step === 'play' && me.hasOpened && !roomState.openedThisTurn && myHand.length > 1
+  const canLayOffNow = step === 'play' && me.hasOpened && myHand.length > 1
   const optionFor = (meld) => layOffOptions(meld, single, meld.ownerId === myPlayerId)
   const layOffTargets = canLayOffNow && single && !opening ? melds.filter(optionFor).map((m) => m.id) : []
 
@@ -152,7 +174,13 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
     )
     if (ok) setSelectedIds([])
   }
-  const jokerEnds = groups.map((g) => jokerEndByGroup[g[0].id] ?? 'high')
+  const jokerEnds = groups.map((g) => layout.jokerEnds[g[0].id] ?? 'high')
+  const canGroup = !me.hasOpened && selectedCards.length >= 3
+  const trayOpen = opening || (groups.length > 0 && !groupsCollapsed)
+  function formGroup() {
+    layout.addGroup(selectedCards)
+    setSelectedIds([])
+  }
   const openingCheck = groups.length > 0 ? validateOpening(groups, round, jokerEnds) : null
   const openingReady = openingCheck && 'melds' in openingCheck && myHand.length - stagedIds.length >= 1
 
@@ -177,6 +205,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
     if (single && blockedIds.includes(single.id)) return 'Essa carta encaixa na mesa — não a podes descartar.'
     if (single && myHand.length === 1) return 'Descarta a última carta para fechar a ronda!'
     if (single) return 'Descartar esta carta passa a vez.'
+    if (!me.hasOpened && openingReady) return 'Os teus grupos já dão para abrir — toca em “Abrir jogo”.'
     if (!me.hasOpened) return 'Seleciona uma carta para descartar, ou abre jogo.'
     return canLayOffNow ? 'Encaixa cartas na mesa ou descarta uma.' : 'Seleciona uma carta para descartar.'
   }
@@ -216,16 +245,13 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
   )
 
   const others = roomState.players.filter((p) => p.id !== myPlayerId)
-  const canClaim =
-    !isMyTurn &&
-    roomState.claimOpen &&
-    roomState.discardTop &&
-    roomState.discardTopOwnerId !== myPlayerId &&
-    !me.hasOpened
+  const canClaim = !isMyTurn && roomState.claimOpen && roomState.discardTop && !me.hasOpened
+  const isMyDiscard = roomState.discardTopOwnerId === myPlayerId
   const iClaimed = roomState.claims.includes(myPlayerId)
 
   return (
-    <div className={`mx-auto flex max-w-md flex-col ${SCREEN_HEIGHT}`}>
+    // Com o painel de grupos aberto não cabe tudo num ecrã: a página passa a fazer scroll.
+    <div className={`mx-auto flex max-w-md flex-col ${trayOpen ? TALL_SCREEN : SCREEN_HEIGHT}`}>
       {/* Topo: sair, ronda, pontos */}
       <header className="flex items-center justify-between gap-2 px-4 pt-3">
         <PillButton onClick={() => setConfirmExit(true)}>Sair</PillButton>
@@ -266,9 +292,11 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
       </div>
 
       {/* Mesa */}
-      <main className="mt-2 min-h-0 flex-1 overflow-y-auto border-y border-paper/10 bg-felt-dark/30">
+      <main
+        className={`mt-2 flex min-h-0 flex-1 flex-col ${trayOpen ? 'min-h-[58svh]' : 'overflow-y-auto'} border-y border-paper/10 bg-felt-dark/30`}
+      >
         {tableEmpty ? (
-          <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <div className="flex items-center gap-5">{piles('w-24')}</div>
             <p className="font-body text-sm text-paper/60">
               Ainda ninguém abriu · para abrir: {requirementText}
@@ -292,13 +320,18 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
 
       {/* Baralho, descarte e indicação */}
       <div className="flex items-center gap-3 px-4 pt-3">
-        {!tableEmpty && piles('w-12')}
+        {!tableEmpty && piles('w-20')}
         <p
           className={`flex-1 font-body text-sm leading-snug ${
-            step === 'wait' ? 'text-paper/70' : 'font-semibold text-gold-light'
+            step === 'wait'
+              ? 'text-paper/70'
+              : 'rounded-xl bg-gold-light/15 px-3 py-2 font-semibold text-gold-light ring-1 ring-gold-light/60'
           }`}
           aria-live="polite"
         >
+          {step !== 'wait' && (
+            <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-gold-light align-middle motion-reduce:animate-none" />
+          )}
           {hint()}
         </p>
       </div>
@@ -313,26 +346,35 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
               iClaimed ? 'border-2 border-gold-light text-gold-light' : 'bg-gold text-ink shadow-card'
             }`}
           >
-            {iClaimed ? 'Pedido feito — cancelar' : 'Quero esta carta'}
+            {iClaimed
+              ? 'Pedido feito — cancelar'
+              : isMyDiscard
+                ? 'Recuperar a minha carta'
+                : 'Quero esta carta'}
           </button>
           <p className="mt-1 text-center font-body text-xs text-paper/60">
             {iClaimed
-              ? `Se ninguém mais perto o pedir, fica teu quando ${currentPlayer?.name ?? '…'} descartar.`
+              ? isMyDiscard
+                ? `Se mais ninguém a pedir, volta para ti quando ${currentPlayer?.name ?? '…'} descartar.`
+                : `Se ninguém mais perto o pedir, fica teu quando ${currentPlayer?.name ?? '…'} descartar.`
               : `${currentPlayer?.name ?? '…'} não quis esta carta.`}
           </p>
         </div>
       )}
 
-      {opening && (
+      {(opening || groups.length > 0) && (
         <div className="mt-3">
           <OpeningTray
+            opening={opening}
             groups={groups}
             round={round}
             requirementText={requirementText}
             error={openingCheck && 'error' in openingCheck && groups.length > 0 ? openingCheck.error : ''}
-            onRemoveGroup={(gi) => setGroups((prev) => prev.filter((_, i) => i !== gi))}
+            onRemoveGroup={layout.removeGroup}
             jokerEnds={jokerEnds}
-            onJokerEnd={(gi, end) => setJokerEndByGroup((prev) => ({ ...prev, [groups[gi][0].id]: end }))}
+            onJokerEnd={layout.setJokerEnd}
+            collapsed={groupsCollapsed}
+            onToggleCollapsed={() => setGroupsCollapsed((c) => !c)}
           />
         </div>
       )}
@@ -342,27 +384,52 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
         <p className="font-body text-xs font-semibold uppercase tracking-wide text-paper/60">
           A tua mão · {myHand.length}
         </p>
-        <button
-          type="button"
-          onClick={() => setSortMode(sortMode === 'suit' ? 'rank' : 'suit')}
-          className="rounded-full px-2 py-1 font-body text-xs font-semibold text-paper/80 underline underline-offset-4"
-        >
-          Ordenar por {sortMode === 'suit' ? 'valor' : 'naipe'}
-        </button>
+        <div className="flex items-center gap-1 font-body text-xs font-semibold text-paper/60">
+          Ordenar:
+          {[
+            ['suit', 'Naipe'],
+            ['rank', 'Valor'],
+          ].map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => layout.sortBy(mode)}
+              className="min-h-8 rounded-full bg-paper/10 px-2.5 text-paper/85 active:bg-paper/20"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <Hand
         cards={handShown}
         selectedIds={selectedIds}
         onToggle={toggle}
+        onMove={me.hasOpened ? undefined : layout.move}
         newCardId={newCardId}
         blockedIds={blockedIds}
       />
 
       {/* Ações */}
-      <div className="flex min-h-[4.5rem] items-center justify-center gap-2 px-4 pb-3 pt-3">
+      {/* Sem botões para mostrar (ex.: à espera, ou já abriste e falta tirar carta), a fila encolhe e a mesa cresce. */}
+      <div
+        className={`flex items-center justify-center gap-2 px-4 ${
+          step === 'play' || canGroup ? 'min-h-[4.5rem] pb-3 pt-3' : 'pb-3'
+        }`}
+      >
+        {step !== 'play' && canGroup && (
+          <button type="button" onClick={formGroup} className={SECONDARY}>
+            Formar grupo
+          </button>
+        )}
         {step === 'play' && !opening && (
           <>
-            {!me.hasOpened && (
+            {canGroup && (
+              <button type="button" onClick={formGroup} className={SECONDARY}>
+                Formar grupo
+              </button>
+            )}
+            {!me.hasOpened && !canGroup && (
               <button
                 type="button"
                 onClick={() => {
@@ -391,10 +458,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
           <>
             <button
               type="button"
-              onClick={() => {
-                setOpening(false)
-                setGroups([])
-              }}
+              onClick={() => setOpening(false)}
               className="px-2 py-2 font-body text-sm font-semibold text-paper/80 underline underline-offset-4"
             >
               Cancelar
@@ -402,10 +466,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
             <button
               type="button"
               disabled={selectedCards.length < 3}
-              onClick={() => {
-                setGroups((prev) => [...prev, selectedCards])
-                setSelectedIds([])
-              }}
+              onClick={formGroup}
               className={SECONDARY}
             >
               Formar grupo
@@ -424,7 +485,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
                 )
                 if (ok) {
                   setOpening(false)
-                  setGroups([])
+                  layout.clearGroups()
                 }
               }}
               className={PRIMARY}
@@ -434,6 +495,17 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
           </>
         )}
       </div>
+
+      {turnFlash && (
+        <div
+          aria-hidden="true"
+          className="turn-flash pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-ink/35"
+        >
+          <div className="rounded-card bg-gold-light px-8 py-5 text-center shadow-stack ring-4 ring-paper/60">
+            <p className="font-display text-3xl font-bold text-ink">É a tua vez!</p>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div
@@ -445,7 +517,10 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit }
       )}
 
       {showScores && (
-        <div className="fixed inset-0 z-50 overscroll-contain flex items-end bg-ink/60" onClick={() => setShowScores(false)}>
+        <div
+          className="fixed inset-0 z-50 overscroll-contain flex items-end bg-ink/60"
+          onClick={() => setShowScores(false)}
+        >
           <div
             className="mx-auto w-full max-w-md rounded-t-card bg-paper p-5 pb-8 shadow-stack"
             onClick={(e) => e.stopPropagation()}

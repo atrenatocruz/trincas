@@ -102,12 +102,14 @@ describe('laying off and discarding', () => {
   const seq = { kind: 'seq' as const, cards: [c('5H'), c('6H'), c('7H'), c('8H')] }
   const trio = { kind: 'trio' as const, cards: [c('9S'), c('9H'), c('9D')] }
 
-  test('cards extend sequences at either end; trios never grow', () => {
+  test('cards extend sequences at either end; trios take a repeated card (same rank and suit)', () => {
     expect(canLayOff(seq, c('9H'))).toBe(true)
     expect(canLayOff(seq, c('4H'))).toBe(true)
     expect(canLayOff(seq, c('JK'))).toBe(false) // Jokers: ver layOffOptions
     expect(canLayOff(seq, c('10H'))).toBe(false)
-    expect(canLayOff(trio, c('9C'))).toBe(false)
+    expect(canLayOff(trio, c('9H'))).toBe(true) // repetida do outro baralho
+    expect(canLayOff(trio, c('9C'))).toBe(false) // naipe que não está no trio
+    expect(canLayOff(trio, c('8C'))).toBe(false)
   })
 
   test('cannot discard a card that fits the table, with safety exceptions', () => {

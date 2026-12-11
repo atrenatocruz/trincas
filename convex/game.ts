@@ -228,7 +228,6 @@ export const layOff = mutation({
     assertMyTurn(room, player)
     assertDrawn(room)
     if (!player.hasOpened) throw new ConvexError('Só podes encaixar depois de abrir jogo.')
-    if (room.openedThisTurn) throw new ConvexError('Só podes encaixar a partir da próxima jogada.')
 
     const { taken, rest } = takeFromHand(player.hand, [cardId])
     if (rest.length === 0) throw new ConvexError('Tens de ficar com uma carta para descartar.')
@@ -324,7 +323,6 @@ export const toggleDiscardClaim = mutation({
     if (room.turnOrder[room.currentTurnIndex] === player._id) {
       throw new ConvexError('Na tua vez tira do descarte diretamente.')
     }
-    if (room.discardTopOwnerId === player._id) throw new ConvexError('Foste tu que descartaste essa carta.')
     if (player.hasOpened) throw new ConvexError('Depois de abrires só podes tirar do baralho.')
 
     const claims = room.claims ?? []

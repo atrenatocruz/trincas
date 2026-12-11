@@ -6,18 +6,26 @@ import { expect, test } from 'vitest'
 import schema from './schema'
 import { api } from './_generated/api'
 
+/** Jogador com conta (jogar online exige conta). */
+async function as(t: any, name: string) {
+  const id = await t.run(async (ctx: any) =>
+    ctx.db.insert('users', { name, username: name.toLowerCase().replace(/[^a-z0-9]/g, '') }),
+  )
+  return t.withIdentity({ subject: `${id}|s` })
+}
+
 const modules = import.meta.glob('./**/*.ts')
 
 async function createRoomWithPlayers(t: any, names: string[]) {
-  const host = await t.mutation(api.rooms.createRoom, { hostName: names[0] })
+  const host = await (await as(t, names[0])).mutation(api.rooms.createRoom, {})
   const rest = []
   for (const name of names.slice(1)) {
-    rest.push(await t.mutation(api.rooms.joinRoom, { code: host.roomCode, name }))
+    rest.push(await (await as(t, name)).mutation(api.rooms.joinRoom, { code: host.roomCode }))
   }
   return { roomCode: host.roomCode, host, rest }
 }
 
-test('startGame deals 1 deck and 7 cards each for 2 players', async () => {
+test('startGame deals 2 decks and 7 cards each, even for 2 players', async () => {
   const t = convexTest(schema, modules)
   const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
@@ -25,7 +33,7 @@ test('startGame deals 1 deck and 7 cards each for 2 players', async () => {
   const state = await t.query(api.rooms.getRoomState, { code: roomCode })
   expect(state.status).toBe('in_progress')
   expect(state.players.every((p) => p.handCount === 7)).toBe(true)
-  expect(state.stockCount).toBe(54 - 14 - 1)
+  expect(state.stockCount).toBe(108 - 14 - 1)
 
   const myHand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
   expect(myHand).toHaveLength(7)
@@ -356,7 +364,7 @@ test('signed-in players join with their profile name, recover their seat, and th
 
   const host = await asAna.mutation(api.rooms.createRoom, {})
   const guest = await asBruno.mutation(api.rooms.joinRoom, { code: host.roomCode.toLowerCase() })
-  await t.mutation(api.rooms.joinRoom, { code: host.roomCode, name: 'Carla' })
+  await (await as(t, 'Carla')).mutation(api.rooms.joinRoom, { code: host.roomCode })
   let state = await t.query(api.rooms.getRoomState, { code: host.roomCode })
   expect(state.players.map((p: any) => p.name)).toEqual(['Ana Perfil', 'Bruno Perfil', 'Carla'])
 
@@ -397,13 +405,11 @@ test('discard priority: after the next player declines, the closest claimant clo
     t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: carla.token }),
   ).rejects.toThrow()
 
-  // Bruno recusa (tira do baralho): Duarte e Carla pedem; Ana (que descartou) e Bruno não podem.
+  // Bruno recusa (tira do baralho): Duarte, Carla e a própria Ana (que descartou) pedem; Bruno não pode.
   await t.mutation(api.game.drawFromStock, { code: roomCode, token: bruno.token })
   await t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: duarte.token })
   await t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: carla.token })
-  await expect(
-    t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: host.token }),
-  ).rejects.toThrow('Foste tu')
+  await t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: host.token })
   await expect(
     t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: bruno.token }),
   ).rejects.toThrow('Na tua vez')
@@ -485,7 +491,11 @@ test('when the stock runs out, the discard pile is reshuffled into it except the
   const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
   await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
   const under = [card('2S'), card('3S'), card('4S')]
-  await rig(t, roomCode, host.playerId, [card('2C')], { deck: [], discardPile: under, discardTop: card('9H') })
+  await rig(t, roomCode, host.playerId, [card('2C')], {
+    deck: [],
+    discardPile: under,
+    discardTop: card('9H'),
+  })
 
   await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
 
@@ -495,4 +505,67 @@ test('when the stock runs out, the discard pile is reshuffled into it except the
   const state = await t.query(api.rooms.getRoomState, { code: roomCode })
   expect(state.discardTop.id).toBe(card('9H').id)
   expect(state.stockCount).toBe(2)
+})
+
+test('right after opening you can lay off the cards that fit, in the same turn', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+  const trio = [card('7S'), card('7C'), card('7D')]
+  const seq = [card('4H'), card('5H'), card('6H'), card('7H')]
+  await rig(t, roomCode, host.playerId, [...trio, ...seq, card('8H'), card('2C')], {
+    roundIndex: 1, // 1 trio + 1 sequência
+    deck: [card('9C')],
+  })
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.openMelds, {
+    code: roomCode,
+    token: host.token,
+    groups: [trio.map((c) => c.id), seq.map((c) => c.id)],
+  })
+  const state = await t.query(api.rooms.getRoomState, { code: roomCode })
+  const seqMeld = state.melds.find((m: any) => m.kind === 'seq')
+  await t.mutation(api.game.layOff, {
+    code: roomCode,
+    token: host.token,
+    cardId: card('8H').id,
+    meldId: seqMeld.id,
+  })
+  const hand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
+  expect(hand.map((c: Card) => c.id).sort()).toEqual([card('2C').id, card('9C').id].sort())
+})
+
+test('if nobody else wants it, whoever discarded a card can take it back', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  const bruno = rest[0]
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+  await rig(t, roomCode, host.playerId, [card('9H'), card('2C')], { deck: [card('KS'), card('KH')] })
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: host.token })
+  await t.mutation(api.game.discardCard, { code: roomCode, token: host.token, cardId: card('9H').id })
+
+  // Bruno não quer (tira do baralho); Ana pede a sua carta de volta e fica com ela.
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: bruno.token })
+  await t.mutation(api.game.toggleDiscardClaim, { code: roomCode, token: host.token })
+  const [brunoCard] = await t.query(api.game.getMyHand, { code: roomCode, token: bruno.token })
+  await t.mutation(api.game.discardCard, { code: roomCode, token: bruno.token, cardId: brunoCard.id })
+  const anaHand = await t.query(api.game.getMyHand, { code: roomCode, token: host.token })
+  expect(anaHand.map((c: Card) => c.id)).toContain(card('9H').id)
+})
+
+test('a trio only takes a card whose suit is already in it, and only that one blocks the discard', async () => {
+  const t = convexTest(schema, modules)
+  const { roomCode, host, rest } = await createRoomWithPlayers(t, ['Ana', 'Bruno'])
+  const bruno = rest[0]
+  await t.mutation(api.game.startGame, { code: roomCode, token: host.token })
+  const trio = { id: 't1', ownerId: host.playerId, kind: 'trio', cards: [card('KD'), card('KH'), card('KH')] }
+  await rig(t, roomCode, bruno.playerId, [card('KS'), card('KD'), card('2C')], {
+    melds: [trio],
+    deck: [card('9C')],
+  })
+  await t.mutation(api.game.drawFromStock, { code: roomCode, token: bruno.token })
+  await expect(
+    t.mutation(api.game.discardCard, { code: roomCode, token: bruno.token, cardId: card('KD').id }),
+  ).rejects.toThrow('encaixa')
+  await t.mutation(api.game.discardCard, { code: roomCode, token: bruno.token, cardId: card('KS').id })
 })

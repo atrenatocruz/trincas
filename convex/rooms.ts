@@ -5,12 +5,14 @@ import { v, ConvexError } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
 
 /** Com sessão iniciada, o nome vem do perfil; sem sessão, é preciso escrever um. */
-async function resolveSeatIdentity(ctx: MutationCtx, typedName: string | undefined) {
+/** Jogar online exige conta: o nome do lugar vem sempre do perfil. */
+async function resolveSeatIdentity(ctx: MutationCtx) {
   const userId = await getAuthUserId(ctx)
   const user = userId ? await ctx.db.get('users', userId) : null
-  const name = (user?.name ?? typedName ?? '').trim()
-  if (!name) throw new ConvexError('É preciso um nome.')
-  return { userId: user?._id, name }
+  if (!user) throw new ConvexError('Para jogar online precisas de conta. Entra ou regista-te.')
+  const name = (user.name ?? '').trim()
+  if (!name) throw new ConvexError('Completa o teu perfil (nome) antes de jogar online.')
+  return { userId: user._id, name }
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -36,9 +38,10 @@ async function generateUniqueCode(ctx: MutationCtx) {
 }
 
 export const createRoom = mutation({
+  // hostName já não se usa (o nome vem da conta); fica aceite para versões antigas da app.
   args: { hostName: v.optional(v.string()), isPublic: v.optional(v.boolean()) },
-  handler: async (ctx, { hostName, isPublic = true }) => {
-    const { userId, name } = await resolveSeatIdentity(ctx, hostName)
+  handler: async (ctx, { isPublic = true }) => {
+    const { userId, name } = await resolveSeatIdentity(ctx)
 
     const code = await generateUniqueCode(ctx)
     const token = crypto.randomUUID()
@@ -73,9 +76,10 @@ export const createRoom = mutation({
 })
 
 export const joinRoom = mutation({
+  // name já não se usa (o nome vem da conta); fica aceite para versões antigas da app.
   args: { code: v.string(), name: v.optional(v.string()) },
-  handler: async (ctx, { code, name }) => {
-    const { userId, name: seatName } = await resolveSeatIdentity(ctx, name)
+  handler: async (ctx, { code }) => {
+    const { userId, name: seatName } = await resolveSeatIdentity(ctx)
 
     const room = await ctx.db
       .query('rooms')
@@ -89,7 +93,7 @@ export const joinRoom = mutation({
       .collect()
 
     // Quem tem conta e já está na sala recupera o lugar (mesmo sem o link pessoal).
-    const mine = userId ? players.find((p) => p.userId === userId) : undefined
+    const mine = players.find((p) => p.userId === userId)
     if (mine) return { roomCode: room.code, token: mine.token, playerId: mine._id }
 
     if (room.status !== 'lobby') throw new ConvexError('Este jogo já começou.')
@@ -102,7 +106,7 @@ export const joinRoom = mutation({
       token,
       seatIndex: players.length,
       hand: [],
-      ...(userId ? { userId } : {}),
+      userId,
     })
 
     return { roomCode: room.code, token, playerId }

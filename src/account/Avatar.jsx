@@ -1,3 +1,5 @@
+import { publicUrl } from './publicUrl.js'
+
 function initials(name) {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
@@ -13,7 +15,7 @@ const SIZES = {
 export function Avatar({ name, imageUrl, size = 'md', className = '' }) {
   const sizeClass = SIZES[size]
   if (imageUrl) {
-    return <img src={imageUrl} alt="" className={`${sizeClass} shrink-0 rounded-full object-cover ${className}`} />
+    return <img src={publicUrl(imageUrl)} alt="" className={`${sizeClass} shrink-0 rounded-full object-cover ${className}`} />
   }
   return (
     <span

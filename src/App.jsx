@@ -12,9 +12,11 @@ import { ConfirmDialog } from './components/ConfirmDialog.jsx'
 import { parseOnlineRoute } from './logic/onlineRoute.js'
 import { useAccount } from './account/useAccount.js'
 import { AccountScreens } from './screens/account/AccountScreens.jsx'
+import { SignInRequired } from './screens/online/SignInRequired.jsx'
 
-const isOnlineRoute = () =>
-  parseOnlineRoute(window.location.pathname, window.location.hash, import.meta.env.BASE_URL).roomCode !== null
+const currentOnlineRoute = () =>
+  parseOnlineRoute(window.location.pathname, window.location.hash, import.meta.env.BASE_URL)
+const isOnlineRoute = () => currentOnlineRoute().roomCode !== null
 
 function App() {
   const { game, startNewGame, discardGame, goToRound, submitRoundScores } = useGameState()
@@ -26,6 +28,15 @@ function App() {
   // Ecrã para onde voltar das regras (o menu, ou o jogo de onde se abriram).
   const [rulesReturn, setRulesReturn] = useState('home')
   const [confirmReplace, setConfirmReplace] = useState(false)
+  // Foi entrar/registar a partir do online: volta para lá quando tiver perfil.
+  const [returnToOnline, setReturnToOnline] = useState(false)
+
+  useEffect(() => {
+    if (returnToOnline && account.me?.username) {
+      setReturnToOnline(false)
+      setScreen('online')
+    }
+  }, [returnToOnline, account.me?.username])
 
   useEffect(() => {
     if (game?.status === 'finished') setHistory(loadHistory())
@@ -38,6 +49,24 @@ function App() {
   }
 
   if (screen === 'online') {
+    // Jogar online exige conta. Exceção: quem já tem lugar numa sala (link pessoal) continua a jogar.
+    const route = currentOnlineRoute()
+    if (account.enabled && !account.me && !route.token) {
+      if (account.isLoading) return <p className="pt-24 text-center font-body text-paper/70">A carregar…</p>
+      return (
+        <SignInRequired
+          invited={route.roomCode !== null}
+          onSignIn={() => {
+            setReturnToOnline(true)
+            setScreen('account')
+          }}
+          onBack={() => {
+            window.history.pushState(null, '', import.meta.env.BASE_URL)
+            goHome()
+          }}
+        />
+      )
+    }
     return (
       <OnlinePlayScreen
         onExit={() => {
@@ -49,7 +78,17 @@ function App() {
   }
 
   if (account.enabled && (screen === 'account' || needsOnboarding)) {
-    return <AccountScreens onExit={goHome} />
+    return (
+      <AccountScreens
+        onExit={() => {
+          if (returnToOnline) {
+            setReturnToOnline(false)
+            window.history.pushState(null, '', import.meta.env.BASE_URL)
+          }
+          goHome()
+        }}
+      />
+    )
   }
 
   if (screen === 'rules') return <RulesScreen onBack={() => setScreen(rulesReturn)} />

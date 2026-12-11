@@ -118,11 +118,19 @@ export function sequenceStart(cards: Card[]): number | null {
  * Como encaixar uma carta numa combinação da mesa (depois de abrir):
  * - carta normal numa ponta de qualquer sequência ("extend");
  * - carta normal igual à que um Joker substitui: troca, e o Joker passa para uma ponta ("swap");
+ * - carta normal do mesmo valor e de um naipe já presente, em qualquer trio ("trio");
  * - Joker só nas combinações do próprio jogador: ponta de uma sequência, ou num trio ("trio").
  * `ends`: pontas possíveis (o jogador escolhe se houver duas). null = não encaixa.
  */
 export function layOffOptions(meld: Meld, card: Card, isMine: boolean): LayOffOption | null {
-  if (meld.kind === 'trio') return isJoker(card) && isMine ? { action: 'trio', ends: [] } : null
+  if (meld.kind === 'trio') {
+    // Joker só no próprio trio. Carta normal: mesmo valor E um naipe que já esteja no trio
+    // (a repetida do outro baralho), em qualquer trio.
+    if (isJoker(card)) return isMine ? { action: 'trio', ends: [] } : null
+    const naturals = meld.cards.filter((c) => !isJoker(c))
+    const fits = naturals.some((c) => c.rank === card.rank && c.suit === card.suit)
+    return fits ? { action: 'trio', ends: [] } : null
+  }
 
   const start = sequenceStart(meld.cards)
   if (start === null) return null

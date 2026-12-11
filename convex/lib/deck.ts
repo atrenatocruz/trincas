@@ -29,9 +29,8 @@ export function shuffle(cards: Card[], rng: () => number = Math.random): Card[] 
 }
 
 export function deriveNumDecks(numPlayers: number): NumDecks {
-  // 2 jogadores: 1 baralho; de 3 a 5: 2 baralhos; 6: 3 baralhos (cada um com 2 Jokers).
-  if (numPlayers === 2) return 1
-  if (numPlayers >= 3 && numPlayers <= 5) return 2
+  // De 2 a 5 jogadores: 2 baralhos; 6: 3 baralhos (cada um com 2 Jokers).
+  if (numPlayers >= 2 && numPlayers <= 5) return 2
   if (numPlayers === 6) return 3
   throw new Error('Número de jogadores inválido (2 a 6).')
 }

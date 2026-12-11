@@ -197,7 +197,11 @@ export function HomeScreen({
           <MenuCard
             icon="online"
             title="Jogar online"
-            description="As cartas no telemóvel, com amigos à distância."
+            description={
+              account.enabled && !account.me
+                ? 'Com conta: as cartas no telemóvel, com amigos à distância.'
+                : 'As cartas no telemóvel, com amigos à distância.'
+            }
             onClick={onPlayOnline}
           />
         </nav>

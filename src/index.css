@@ -52,6 +52,25 @@
   }
 }
 
+/* Faixa "É a tua vez!" no jogo online: aparece, fica e desaparece. */
+@keyframes turn-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.turn-flash {
+  animation: turn-flash 1.8s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

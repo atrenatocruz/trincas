@@ -16,11 +16,8 @@ describe('buildDeck', () => {
 })
 
 describe('deriveNumDecks', () => {
-  test('2 players use 1 deck', () => {
-    expect(deriveNumDecks(2)).toBe(1)
-  })
-
-  test('3 to 5 players use 2 decks, 6 players use 3', () => {
+  test('2 to 5 players use 2 decks, 6 players use 3', () => {
+    expect(deriveNumDecks(2)).toBe(2)
     expect(deriveNumDecks(3)).toBe(2)
     expect(deriveNumDecks(5)).toBe(2)
     expect(deriveNumDecks(6)).toBe(3)

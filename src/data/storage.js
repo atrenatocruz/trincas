@@ -101,3 +101,22 @@ export function rememberOnlineSeat(roomCode, token) {
   const next = [{ roomCode, token }, ...seats].slice(0, MAX_ONLINE_SEATS)
   safeSetItem(ONLINE_SEATS_KEY, JSON.stringify(next))
 }
+
+/** Arrumação da mão online (ordem e grupos) por sala e ronda, só neste aparelho. */
+const handLayoutKey = (roomCode, roundIndex) => `trincas:v1:hand:${roomCode}:${roundIndex}`
+
+export function loadHandLayout(roomCode, roundIndex) {
+  return safeParse(safeGetItem(handLayoutKey(roomCode, roundIndex)), null)
+}
+
+export function saveHandLayout(roomCode, roundIndex, layout) {
+  safeSetItem(handLayoutKey(roomCode, roundIndex), JSON.stringify(layout))
+  // A ronda anterior desta sala já não interessa.
+  if (roundIndex > 0) {
+    try {
+      localStorage.removeItem(handLayoutKey(roomCode, roundIndex - 1))
+    } catch {
+      // sem armazenamento: ignora
+    }
+  }
+}

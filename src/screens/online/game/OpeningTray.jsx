@@ -19,15 +19,65 @@ function progress(groups, round) {
   return missing.length ? `Falta: ${missing.join(' + ')}.` : ''
 }
 
-/** Grupos que o jogador está a preparar para abrir. Tocar num grupo devolve-o à mão. */
-export function OpeningTray({ groups, round, requirementText, error, onRemoveGroup, jokerEnds, onJokerEnd }) {
+/**
+ * Grupos que o jogador prepara para abrir (ficam guardados entre jogadas).
+ * Tocar num grupo devolve-o à mão. `opening`: está no modo de abrir.
+ */
+export function OpeningTray({
+  opening = true,
+  groups,
+  round,
+  requirementText,
+  error,
+  onRemoveGroup,
+  jokerEnds,
+  onJokerEnd,
+  collapsed = false,
+  onToggleCollapsed,
+}) {
   const missing = progress(groups, round)
+  // Minimizado: só uma faixa com o resumo; tocar volta a abrir.
+  if (collapsed && !opening) {
+    return (
+      <button
+        type="button"
+        onClick={onToggleCollapsed}
+        aria-expanded="false"
+        className="mx-3 flex min-h-11 w-[calc(100%-1.5rem)] items-center justify-between gap-2 rounded-card bg-paper/95 px-3 py-2 text-left shadow-card"
+      >
+        <span className="font-body text-sm text-ink">
+          <span className="font-semibold">Os teus grupos ({groups.length})</span>
+          {missing ? ` · ${missing}` : ' · prontos para abrir ✓'}
+        </span>
+        <span aria-hidden="true" className="shrink-0 whitespace-nowrap font-body text-sm font-semibold text-ink-soft">
+          ▴ Mostrar
+        </span>
+      </button>
+    )
+  }
   return (
     <div className="mx-3 rounded-card bg-paper/95 p-3 shadow-card">
-      <p className="font-body text-sm text-ink">
-        <span className="font-semibold">Abrir:</span> {requirementText}. Seleciona cartas e toca em “Formar
-        grupo”.
-      </p>
+      {!opening && onToggleCollapsed && (
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-expanded="true"
+          className="float-right -mr-1 -mt-1 ml-2 min-h-9 rounded-full bg-ink/10 px-3 font-body text-xs font-semibold text-ink-soft active:bg-ink/20"
+        >
+          ▾ Minimizar
+        </button>
+      )}
+      {opening ? (
+        <p className="font-body text-sm text-ink">
+          <span className="font-semibold">Abrir:</span> {requirementText}. Seleciona cartas e toca em “Formar
+          grupo”.
+        </p>
+      ) : (
+        <p className="font-body text-sm text-ink">
+          <span className="font-semibold">Os teus grupos</span> · para abrir: {requirementText}. Toca num
+          grupo para o desfazer.
+        </p>
+      )}
       {groups.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {groups.map((group, gi) => {
