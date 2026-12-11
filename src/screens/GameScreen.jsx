@@ -16,7 +16,7 @@ export function GameScreen({ game, onSubmitRoundScores, onGoToRound, onDiscardGa
   const roundPlayed = game.players.every((p) => p.scoresByRound[roundIndex] !== null)
 
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 pb-8 pt-6">
+    <div className="mx-auto min-h-screen-safe max-w-md px-5 pb-8 pt-6">
       <header className="flex items-center justify-between gap-3">
         <BackButton onClick={onMenu} />
         <PillButton onClick={onViewRules}>Regras</PillButton>

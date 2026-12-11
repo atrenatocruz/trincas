@@ -75,7 +75,7 @@ export function ProfileEditScreen({ me, isOnboarding = false, onDone, onSignOut 
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-6">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div className="flex min-h-9 items-center justify-between">
         {isOnboarding ? <span /> : <BackButton onClick={onDone}>Voltar</BackButton>}
         {isOnboarding && <PillButton onClick={onSignOut}>Terminar sessão</PillButton>}

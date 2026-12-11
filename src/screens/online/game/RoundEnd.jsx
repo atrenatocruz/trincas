@@ -15,7 +15,7 @@ export function RoundEnd({ roomCode, isHost, finished, onNext, busy, onExit, rem
   const isLastRound = result.roundIndex + 1 >= TOTAL_ROUNDS
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-5 pb-6 pt-6">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-5 pt-6">
       <div className="mb-4">
         <BackButton onClick={onExit} />
       </div>
@@ -66,7 +66,8 @@ export function RoundEnd({ roomCode, isHost, finished, onNext, busy, onExit, rem
         ))}
       </ul>
 
-      <div className="mt-auto pt-6">
+      {/* Fica sempre visível em baixo, mesmo com muitos jogadores na lista. */}
+      <div className="sticky bottom-0 -mx-5 mt-auto bg-gradient-to-t from-felt via-felt/95 to-transparent px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
         {finished ? (
           <div className="space-y-3">
             <button type="button" disabled={busy} onClick={onRematch} className="btn-primary">

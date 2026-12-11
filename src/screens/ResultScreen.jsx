@@ -7,7 +7,7 @@ export function ResultScreen({ game, onNewGame, onMenu }) {
   const winners = getWinners(game)
 
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 py-10">
+    <div className="mx-auto min-h-screen-safe max-w-md px-5 py-10">
       <p className="text-center font-display text-sm font-semibold uppercase tracking-[0.3em] text-gold-light">
         Fim do jogo
       </p>

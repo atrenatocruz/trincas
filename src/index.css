@@ -40,6 +40,11 @@
 }
 
 @layer components {
+  /* Altura de um ecrã inteiro sem as margens do iPhone (relógio/notch em cima, barra em baixo),
+     que o #root já reserva. Usar em vez de min-h-svh. */
+  .min-h-screen-safe {
+    min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
   /* Botões partilhados: a ação principal (granada), a secundária (contorno) e a discreta (link). */
   .btn-primary {
     @apply w-full rounded-full bg-garnet px-4 py-4 font-display text-lg font-semibold text-paper shadow-card transition-[transform,background-color] duration-100 hover:bg-garnet-dark active:scale-[0.98] active:bg-garnet-dark disabled:opacity-40 disabled:active:scale-100;
@@ -195,6 +200,58 @@
   animation: reaction-option 0.42s cubic-bezier(0.25, 0.8, 0.35, 1) backwards;
 }
 
+/* Popup "Ver combinação": aparece a crescer com o fundo a escurecer; as cartas entram uma a uma. */
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes sheet-backdrop {
+  from {
+    background-color: rgb(20 30 24 / 0);
+  }
+  to {
+    background-color: rgb(20 30 24 / 0.6);
+  }
+}
+@keyframes sheet-card {
+  from {
+    opacity: 0;
+    transform: translateY(24px) rotate(-4deg) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sheet-in {
+  animation: sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sheet-out {
+  animation: sheet-out 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.sheet-backdrop {
+  animation: sheet-backdrop 0.3s ease-out forwards;
+}
+.sheet-backdrop-out {
+  background-color: rgb(20 30 24 / 0.6);
+  animation: sheet-backdrop 0.22s ease-in reverse forwards;
+}
+.sheet-card {
+  animation: sheet-card 0.45s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+}
+
 /* Reação rápida (emoji) junto ao nome de um jogador. */
 @keyframes reaction-pop {
   0% {
@@ -232,6 +289,8 @@
   .reaction-picker,
   .reaction-option,
   .reaction-burst,
+  .sheet-in,
+  .sheet-card,
   .turn-banner-card,
   .turn-banner-glow {
     animation: none !important;

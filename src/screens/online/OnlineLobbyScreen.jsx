@@ -152,7 +152,7 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
   )
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-6">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div>
         <BackButton onClick={onExit} />
       </div>
@@ -254,7 +254,7 @@ function WaitingRoom({ identity, roomState, onExit }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-6">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div>
         <BackButton onClick={onExit}>Sair</BackButton>
       </div>

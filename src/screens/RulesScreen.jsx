@@ -5,7 +5,7 @@ import { BackButton } from '../components/BackButton.jsx'
 
 export function RulesScreen({ onBack }) {
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 pb-10 pt-6">
+    <div className="mx-auto min-h-screen-safe max-w-md px-5 pb-10 pt-6">
       <BackButton onClick={onBack}>Voltar</BackButton>
       <h1 className="mt-5 font-display text-3xl font-bold text-paper">Regras</h1>
 

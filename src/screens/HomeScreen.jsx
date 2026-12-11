@@ -152,7 +152,7 @@ export function HomeScreen({
   const round = inProgress ? ROUNDS[localGame.currentRoundIndex] : null
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-6">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div className="flex min-h-10 justify-end">
         {account.enabled &&
           !account.isLoading &&

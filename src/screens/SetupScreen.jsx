@@ -37,7 +37,7 @@ export function SetupScreen({ onStart, onBack, account = NO_ACCOUNT }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col px-6 py-6">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div>
         <BackButton onClick={onBack} />
       </div>

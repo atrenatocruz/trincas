@@ -62,7 +62,7 @@ export function ProfileScreen({ me, onBack, onEdit, onSignOut, onDeleteAccount }
   const [deleteError, setDeleteError] = useState('')
 
   return (
-    <div className="mx-auto min-h-svh max-w-md px-5 py-6">
+    <div className="mx-auto min-h-screen-safe max-w-md px-5 py-6">
       <div className="flex items-center justify-between">
         <BackButton onClick={onBack}>Voltar</BackButton>
         <PillButton onClick={onEdit}>Editar perfil</PillButton>

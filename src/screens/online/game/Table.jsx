@@ -1,35 +1,76 @@
 import { useState } from 'react'
 import { PlayingCard } from '../../../components/PlayingCard.jsx'
 
-/** Combinação em grande, num popup (tocar fora ou em "Fechar" fecha). */
+const CARD_W = 78
+
+/** Combinação em grande, num popup ao centro (tocar fora ou em "Fechar" fecha). */
 function MeldViewer({ meld, ownerName, mine, onClose }) {
+  const [closing, setClosing] = useState(false)
+  const close = () => {
+    if (closing) return
+    setClosing(true)
+    setTimeout(onClose, 220)
+  }
   const kind = meld.kind === 'seq' ? 'Sequência' : 'Trio'
   const title = mine ? (meld.kind === 'seq' ? 'A tua sequência' : 'O teu trio') : `${kind} de ${ownerName}`
+  const n = meld.cards.length
+  // As cartas ficam numa fila; se não couberem, sobrepõem-se (como uma mão aberta).
+  const width = Math.min(window.innerWidth - 32, 448) - 40
+  const step = n > 1 ? Math.min(CARD_W + 8, (width - CARD_W) / (n - 1)) : 0
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-ink/70 p-4 backdrop-blur-sm"
+      className={`fixed inset-0 z-50 flex items-center justify-center overscroll-contain p-4 ${closing ? 'sheet-backdrop-out' : 'sheet-backdrop'}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onClick={onClose}
+      onClick={close}
     >
       <div
-        className="w-full max-w-md rounded-card bg-felt p-4 shadow-stack ring-1 ring-paper/20"
+        className={`relative w-full max-w-md rounded-[1.75rem] border border-paper/15 bg-felt-dark/90 p-5 shadow-stack backdrop-blur-xl ${closing ? 'sheet-out' : 'sheet-in'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-baseline justify-between">
-          <p className="font-display text-lg font-semibold text-paper">{title}</p>
-          <p className="font-body text-xs text-paper/60">{meld.cards.length} cartas</p>
-        </div>
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
-          {meld.cards.map((card) => (
-            <PlayingCard key={card.id} card={card} className="w-[4.5rem]" />
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Fechar"
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-paper/10 text-paper/80 transition-colors active:bg-paper/20"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <p className="pr-10 font-display text-xl font-bold text-paper">{title}</p>
+        <p className="font-body text-xs font-medium uppercase tracking-wider text-gold-light/80">
+          {n} cartas
+        </p>
+        <div className="mt-5 flex justify-center" style={{ height: CARD_W * 1.4 + 8 }}>
+          {meld.cards.map((card, i) => (
+            <div
+              key={card.id}
+              className="sheet-card shrink-0"
+              style={{
+                width: CARD_W,
+                marginLeft: i === 0 ? 0 : step - CARD_W,
+                animationDelay: `${120 + i * 40}ms`,
+              }}
+            >
+              <PlayingCard card={card} className="w-full drop-shadow-lg" />
+            </div>
           ))}
         </div>
         <button
           type="button"
-          onClick={onClose}
-          className="mt-4 min-h-11 w-full rounded-full border-2 border-paper/40 py-2.5 font-display font-semibold text-paper active:bg-paper/10"
+          onClick={close}
+          className="mt-5 min-h-12 w-full rounded-full bg-paper/10 py-3 font-display font-semibold text-paper transition-colors active:bg-paper/20"
         >
           Fechar
         </button>
