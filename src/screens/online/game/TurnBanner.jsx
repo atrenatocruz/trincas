@@ -7,7 +7,7 @@ const FAN = [
 ]
 
 /** Aviso "É a tua vez": brilho dourado no ecrã e um cartão de vidro com as cartas a abrir em leque. */
-export function TurnBanner({ round, alreadyDrew = false }) {
+export function TurnBanner({ round }) {
   return (
     <div
       aria-hidden="true"
@@ -31,7 +31,7 @@ export function TurnBanner({ round, alreadyDrew = false }) {
           É a tua vez
         </p>
         <p className="relative mt-2 font-body text-[13px] font-medium tracking-wide text-paper/75">
-          Ronda {round} · {alreadyDrew ? 'já tens a carta pedida, descarta' : 'tira uma carta'}
+          Ronda {round} · tira uma carta
         </p>
       </div>
     </div>

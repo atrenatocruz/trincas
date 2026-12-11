@@ -138,15 +138,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
     if (!lastClaimKey || !roomState) return
     const who =
       lastClaim.playerId === myPlayerId ? 'Ficaste' : `${nameOf(roomState, lastClaim.playerId)} ficou`
-    const mineNow =
-      lastClaim.playerId === myPlayerId &&
-      roomState.turnOrder[roomState.currentTurnIndex] === myPlayerId &&
-      roomState.hasDrawnThisTurn
-    setToast(
-      mineNow
-        ? `Ficaste com a carta do descarte (${cardName(lastClaim.card)}). Conta como a tua carta: agora descarta.`
-        : `${who} com a carta do descarte (${cardName(lastClaim.card)}).`,
-    )
+    setToast(`${who} com a carta do descarte (${cardName(lastClaim.card)}).`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastClaimKey])
 
@@ -687,7 +679,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         </div>
       ))}
 
-      {turnFlash && <TurnBanner round={roomState.roundIndex + 1} alreadyDrew={roomState.hasDrawnThisTurn} />}
+      {turnFlash && <TurnBanner round={roomState.roundIndex + 1} />}
 
       {toast && (
         <div

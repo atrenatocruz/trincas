@@ -290,20 +290,15 @@ export const discardCard = mutation({
     }
 
     const nextTurnIndex = (room.currentTurnIndex + 1) % room.turnOrder.length
-    // Se quem ficou com a carta pedida é o próximo a jogar, essa carta conta como a carta que tira:
-    // não volta a tirar (nem do baralho nem do descarte), só descarta. A carta agora descartada fica
-    // recusada por ele, por isso os outros já a podem pedir.
-    const nextAlreadyDrew =
-      winnerId !== null && lastClaim !== undefined && winnerId === room.turnOrder[nextTurnIndex]
     await notifyTurn(ctx, room.turnOrder[nextTurnIndex], room.code)
     await ctx.db.patch('rooms', room._id, {
       discardTop: discarded,
       discardPile,
       discardTopOwnerId: player._id,
       currentTurnIndex: nextTurnIndex,
-      hasDrawnThisTurn: nextAlreadyDrew,
+      hasDrawnThisTurn: false,
       openedThisTurn: false,
-      claimOpen: nextAlreadyDrew,
+      claimOpen: false,
       claims: [],
       lastClaim,
     })
