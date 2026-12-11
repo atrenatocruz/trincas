@@ -2,6 +2,7 @@ import { TrincasMark } from '../../components/TrincasLogo.jsx'
 import { BackButton } from '../../components/BackButton.jsx'
 import { useState } from 'react'
 import { useAuthActions } from '@convex-dev/auth/react'
+import { useConvex } from 'convex/react'
 import { friendlyError } from '../../account/errors.js'
 
 const INPUT =
@@ -14,11 +15,15 @@ export function AuthScreen({ onBack }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Detalhe técnico do último erro (para percebermos falhas na app iOS).
+  const [detail, setDetail] = useState('')
+  const convex = useConvex()
   const isSignUp = flow === 'signUp'
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+    setDetail('')
     if (isSignUp && password.length < 8) {
       setError('A password tem de ter pelo menos 8 caracteres.')
       return
@@ -28,6 +33,12 @@ export function AuthScreen({ onBack }) {
       await signIn('password', { email: email.trim().toLowerCase(), password, flow })
       // O App passa para o perfil quando a sessão fica ativa.
     } catch (err) {
+      const link = convex.connectionState()
+      setDetail(
+        `${link.hasEverConnected ? 'ligado ao servidor' : 'SEM ligação ao servidor'} · ${String(
+          err?.message ?? err,
+        ).slice(0, 160)}`,
+      )
       setError(
         friendlyError(
           err,
@@ -92,6 +103,7 @@ export function AuthScreen({ onBack }) {
               {error}
             </p>
           )}
+          {detail && <p className="mt-1 break-words font-mono text-[11px] text-ink-soft/70">{detail}</p>}
 
           <button type="submit" disabled={busy} className="mt-6 btn-primary">
             {busy ? 'Aguarda…' : isSignUp ? 'Criar conta' : 'Entrar'}
