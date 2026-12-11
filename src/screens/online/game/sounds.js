@@ -20,55 +20,69 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => audio(), { once: true, capture: true })
 }
 
-function tone(ac, { freq, start = 0, dur = 0.12, type = 'sine', gain = 0.12, slideTo }) {
+// Ruído branco partilhado (o "ar" dos swooshes).
+let noiseBuffer = null
+function noiseSource(ac) {
+  if (!noiseBuffer) {
+    noiseBuffer = ac.createBuffer(1, ac.sampleRate, ac.sampleRate)
+    const data = noiseBuffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  }
+  const src = ac.createBufferSource()
+  src.buffer = noiseBuffer
+  return src
+}
+
+/**
+ * Swoosh: ruído filtrado com o filtro a deslizar (from → to Hz), a entrar e sair devagar.
+ * Sem ataques secos, para soar a carta a deslizar no feltro.
+ */
+function swoosh(ac, { from, to, dur = 0.28, gain = 0.16, start = 0, q = 1.2 }) {
+  const t = ac.currentTime + start
+  const src = noiseSource(ac)
+  const filter = ac.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(from, t)
+  filter.frequency.exponentialRampToValueAtTime(to, t + dur)
+  const vol = ac.createGain()
+  vol.gain.setValueAtTime(0.0001, t)
+  vol.gain.linearRampToValueAtTime(gain, t + dur * 0.4)
+  vol.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+  src.connect(filter).connect(vol).connect(ac.destination)
+  src.start(t, Math.random() * 0.5)
+  src.stop(t + dur + 0.05)
+}
+
+/** Nota suave (seno), com entrada e cauda longas, sem estalido. */
+function softTone(ac, { freq, start = 0, dur = 0.5, gain = 0.06 }) {
   const t = ac.currentTime + start
   const osc = ac.createOscillator()
-  const vol = ac.createGain()
-  osc.type = type
+  osc.type = 'sine'
   osc.frequency.setValueAtTime(freq, t)
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur)
+  const vol = ac.createGain()
   vol.gain.setValueAtTime(0.0001, t)
-  vol.gain.exponentialRampToValueAtTime(gain, t + 0.01)
+  vol.gain.linearRampToValueAtTime(gain, t + 0.03)
   vol.gain.exponentialRampToValueAtTime(0.0001, t + dur)
   osc.connect(vol).connect(ac.destination)
   osc.start(t)
-  osc.stop(t + dur + 0.02)
-}
-
-function noise(ac, { dur = 0.08, gain = 0.08, freq = 2500 }) {
-  const t = ac.currentTime
-  const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length)
-  const src = ac.createBufferSource()
-  src.buffer = buffer
-  const filter = ac.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = freq
-  const vol = ac.createGain()
-  vol.gain.value = gain
-  src.connect(filter).connect(vol).connect(ac.destination)
-  src.start(t)
+  osc.stop(t + dur + 0.05)
 }
 
 const SOUNDS = {
-  // A tua vez: dois toques a subir.
+  // A tua vez: duas notas suaves e redondas, a subir.
   turn: (ac) => {
-    tone(ac, { freq: 660, dur: 0.16, gain: 0.14 })
-    tone(ac, { freq: 990, start: 0.13, dur: 0.22, gain: 0.14 })
+    softTone(ac, { freq: 587, dur: 0.6, gain: 0.07 })
+    softTone(ac, { freq: 880, start: 0.12, dur: 0.8, gain: 0.06 })
   },
-  // Tirar carta: deslizar de papel.
-  draw: (ac) => noise(ac, { dur: 0.1, gain: 0.12, freq: 3200 }),
-  // Descartar: carta a bater na mesa.
-  discard: (ac) => {
-    noise(ac, { dur: 0.06, gain: 0.14, freq: 1400 })
-    tone(ac, { freq: 180, dur: 0.08, gain: 0.08, type: 'triangle', slideTo: 120 })
-  },
-  // Abrir / encaixar: acorde curto.
+  // Tirar carta: swoosh a subir (a carta vem para a mão).
+  draw: (ac) => swoosh(ac, { from: 500, to: 2600, dur: 0.3, gain: 0.18 }),
+  // Descartar: swoosh a descer, a pousar na mesa.
+  discard: (ac) => swoosh(ac, { from: 2400, to: 450, dur: 0.32, gain: 0.18 }),
+  // Abrir / encaixar: swoosh largo e uma nota leve por cima.
   meld: (ac) => {
-    tone(ac, { freq: 523, dur: 0.18, gain: 0.09, type: 'triangle' })
-    tone(ac, { freq: 659, start: 0.06, dur: 0.18, gain: 0.09, type: 'triangle' })
-    tone(ac, { freq: 784, start: 0.12, dur: 0.24, gain: 0.09, type: 'triangle' })
+    swoosh(ac, { from: 700, to: 1800, dur: 0.42, gain: 0.15, q: 0.8 })
+    softTone(ac, { freq: 784, start: 0.18, dur: 0.6, gain: 0.04 })
   },
 }
 
