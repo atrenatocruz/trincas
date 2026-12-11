@@ -193,7 +193,7 @@
   }
 }
 .reaction-picker {
-  transform-origin: calc(100% - 1.1rem) top;
+  transform-origin: 3.5rem top;
   animation: reaction-picker 0.34s cubic-bezier(0.25, 0.8, 0.35, 1);
 }
 .reaction-option {

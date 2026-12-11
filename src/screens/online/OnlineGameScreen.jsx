@@ -340,35 +340,6 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
       {/* Adversários */}
       <div className="relative">
         <div className="mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-          {others.map((p) => {
-            const theirTurn = p.id === currentPlayerId
-            return (
-              <div
-                key={p.id}
-                data-player-chip={p.id}
-                className={`flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 ${
-                  theirTurn ? 'bg-gold-light text-felt-dark' : 'bg-paper/10 text-paper'
-                }`}
-              >
-                <span
-                  className={`flex h-7 w-7 items-center justify-center rounded-full font-display text-xs font-bold ${
-                    theirTurn ? 'bg-felt-dark text-gold-light' : 'bg-paper/20'
-                  }`}
-                >
-                  {p.handCount}
-                </span>
-                <span className="max-w-[7rem] truncate font-body text-sm font-semibold">{p.name}</span>
-                {p.hasOpened && (
-                  <span className="font-body text-[10px] font-bold uppercase opacity-70">abriu</span>
-                )}
-                {reactions[p.id] && (
-                  <span key={reactions[p.id].key} className="reaction-pop leading-none" role="img">
-                    <Emoji emoji={reactions[p.id].emoji} size={22} />
-                  </span>
-                )}
-              </div>
-            )
-          })}
           <button
             type="button"
             onClick={sound.toggle}
@@ -421,6 +392,35 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
               <path d="M19 2.5v5M16.5 5h5" />
             </svg>
           </button>
+          {others.map((p) => {
+            const theirTurn = p.id === currentPlayerId
+            return (
+              <div
+                key={p.id}
+                data-player-chip={p.id}
+                className={`flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 ${
+                  theirTurn ? 'bg-gold-light text-felt-dark' : 'bg-paper/10 text-paper'
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-full font-display text-xs font-bold ${
+                    theirTurn ? 'bg-felt-dark text-gold-light' : 'bg-paper/20'
+                  }`}
+                >
+                  {p.handCount}
+                </span>
+                <span className="max-w-[7rem] truncate font-body text-sm font-semibold">{p.name}</span>
+                {p.hasOpened && (
+                  <span className="font-body text-[10px] font-bold uppercase opacity-70">abriu</span>
+                )}
+                {reactions[p.id] && (
+                  <span key={reactions[p.id].key} className="reaction-pop leading-none" role="img">
+                    <Emoji emoji={reactions[p.id].emoji} size={22} />
+                  </span>
+                )}
+              </div>
+            )
+          })}
         </div>
         {pickerOpen && (
           <>
@@ -428,7 +428,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
             <div
               role="group"
               aria-label="Reações"
-              className="reaction-picker absolute right-3 top-full z-30 mt-3 flex gap-0.5 rounded-full bg-paper/95 p-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.55),0_0_0_1px_rgb(255_255_255/0.6)_inset] backdrop-blur-xl"
+              className="reaction-picker absolute left-3 top-full z-30 mt-3 flex gap-0.5 rounded-full bg-paper/95 p-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.55),0_0_0_1px_rgb(255_255_255/0.6)_inset] backdrop-blur-xl"
             >
               {REACTIONS.map((emoji, i) => (
                 <button
