@@ -7,6 +7,10 @@ import { SignJWT, importPKCS8 } from 'jose'
 import { v } from 'convex/values'
 import { internalAction } from './_generated/server'
 import { internal } from './_generated/api'
+import { turnMessage } from './lib/turnMessage'
+
+// Se a pessoa não jogar nada em 3 minutos, recebe um (só um) lembrete.
+const REMINDER_MS = 3 * 60 * 1000
 
 async function apnsJwt() {
   const key = await importPKCS8(process.env.APNS_KEY!.replace(/\\n/g, '\n'), 'ES256')
@@ -17,7 +21,13 @@ async function apnsJwt() {
     .sign(key)
 }
 
-function send(client: http2.ClientHttp2Session, jwt: string, token: string, payload: object) {
+function send(
+  client: http2.ClientHttp2Session,
+  jwt: string,
+  token: string,
+  payload: object,
+  roomCode: string,
+) {
   return new Promise<{ status: number; reason?: string }>((resolve) => {
     const req = client.request({
       ':method': 'POST',
@@ -26,7 +36,8 @@ function send(client: http2.ClientHttp2Session, jwt: string, token: string, payl
       'apns-topic': process.env.APNS_TOPIC ?? 'com.atrenatocruz.trincas',
       'apns-push-type': 'alert',
       'apns-priority': '10',
-      'apns-collapse-id': 'turn',
+      // A notificação nova desta sala substitui a anterior, em vez de acumular.
+      'apns-collapse-id': `turn-${roomCode}`,
     })
     let body = ''
     req.setEncoding('utf8')
@@ -49,7 +60,11 @@ function send(client: http2.ClientHttp2Session, jwt: string, token: string, payl
 }
 
 export const sendTurn = internalAction({
-  args: { playerId: v.id('players'), roomCode: v.string() },
+  args: {
+    playerId: v.id('players'),
+    roomCode: v.string(),
+    reminderFor: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     if (!process.env.APNS_KEY || !process.env.APNS_KEY_ID || !process.env.APNS_TEAM_ID) return
     const target = await ctx.runQuery(internal.push.turnTarget, args)
@@ -57,8 +72,9 @@ export const sendTurn = internalAction({
 
     const payload = {
       aps: {
-        alert: { title: 'É a tua vez!', body: `Ronda ${target.round}/7 · sala ${target.roomCode}` },
+        alert: turnMessage(target.message),
         sound: 'default',
+        'thread-id': target.roomCode,
       },
       roomCode: target.roomCode,
     }
@@ -66,7 +82,7 @@ export const sendTurn = internalAction({
     const client = http2.connect(`https://${process.env.APNS_HOST ?? 'api.push.apple.com'}`)
     try {
       for (const token of target.tokens) {
-        const { status, reason } = await send(client, jwt, token, payload)
+        const { status, reason } = await send(client, jwt, token, payload, target.roomCode)
         if (status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') {
           await ctx.runMutation(internal.push.removePushToken, { token })
         } else if (status !== 200) {
@@ -75,6 +91,13 @@ export const sendTurn = internalAction({
       }
     } finally {
       client.close()
+    }
+    if (args.reminderFor === undefined) {
+      await ctx.scheduler.runAfter(REMINDER_MS, internal.pushSend.sendTurn, {
+        playerId: args.playerId,
+        roomCode: args.roomCode,
+        reminderFor: target.stamp,
+      })
     }
   },
 })

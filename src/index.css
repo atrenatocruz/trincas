@@ -293,6 +293,28 @@
   }
 }
 
+/* Tutorial: o que é para tocar a seguir pulsa a dourado. */
+.tutorial-glow {
+  animation: tutorial-glow 1.4s ease-in-out infinite;
+}
+@keyframes tutorial-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px #dcb877;
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px #e9cd95,
+      0 0 24px 6px rgb(220 184 119 / 0.65);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-glow {
+    animation: none;
+    box-shadow: 0 0 0 3px #dcb877;
+  }
+}
+
 /* Reação rápida (emoji) junto ao nome de um jogador. */
 @keyframes reaction-pop {
   0% {

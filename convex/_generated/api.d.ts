@@ -15,6 +15,7 @@ import type * as http from "../http.js";
 import type * as lib_deck from "../lib/deck.js";
 import type * as lib_melds from "../lib/melds.js";
 import type * as lib_rounds from "../lib/rounds.js";
+import type * as lib_turnMessage from "../lib/turnMessage.js";
 import type * as push from "../push.js";
 import type * as pushSend from "../pushSend.js";
 import type * as rooms from "../rooms.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   "lib/deck": typeof lib_deck;
   "lib/melds": typeof lib_melds;
   "lib/rounds": typeof lib_rounds;
+  "lib/turnMessage": typeof lib_turnMessage;
   push: typeof push;
   pushSend: typeof pushSend;
   rooms: typeof rooms;

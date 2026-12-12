@@ -17,17 +17,29 @@ function errorText(err) {
   return err?.data ?? 'Algo correu mal. Verifica a ligação e tenta outra vez.'
 }
 
-export function OnlineLobbyScreen({ identity, roomState, initialRoomCode, onIdentityResolved, onExit }) {
+export function OnlineLobbyScreen({
+  identity,
+  roomState,
+  initialRoomCode,
+  onIdentityResolved,
+  onExit,
+  onTutorial,
+}) {
   if (!identity) {
     return (
-      <EntryView initialRoomCode={initialRoomCode} onIdentityResolved={onIdentityResolved} onExit={onExit} />
+      <EntryView
+        initialRoomCode={initialRoomCode}
+        onIdentityResolved={onIdentityResolved}
+        onExit={onExit}
+        onTutorial={onTutorial}
+      />
     )
   }
   return <WaitingRoom identity={identity} roomState={roomState} onExit={onExit} />
 }
 
 /** Criar sala ou entrar com um código. Com sessão iniciada, joga-se com o nome do perfil. */
-function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
+function EntryView({ initialRoomCode, onIdentityResolved, onExit, onTutorial }) {
   const { me } = useAccount()
   const profile = me?.username ? me : null
   const [code, setCode] = useState(initialRoomCode ?? '')
@@ -165,6 +177,9 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit }) {
               ? 'Foste convidado para uma sala.'
               : 'Cria uma sala e convida os amigos, ou entra com um código.'}
           </p>
+          <button type="button" onClick={onTutorial} className="btn-link mt-2">
+            Ver como se joga
+          </button>
         </header>
 
         {!cameFromInvite && (
