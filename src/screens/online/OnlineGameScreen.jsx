@@ -63,7 +63,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
   const showBurst = (emoji, name) => {
     const id = Math.random()
     setBursts((b) => [...b.slice(-4), { id, emoji, name, x: 30 + Math.random() * 40 }])
-    setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1300)
+    setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1700)
   }
   const reactions = useLiveReactions(roomState?.players, (p) => {
     if (p.id !== myPlayerId) showBurst(p.reaction.emoji, p.name)
@@ -721,10 +721,10 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         <div
           key={b.id}
           aria-hidden="true"
-          className="reaction-burst pointer-events-none fixed bottom-[38%] z-50 flex -translate-x-1/2 flex-col items-center"
+          className="reaction-burst pointer-events-none fixed bottom-[38%] z-50 flex flex-col items-center"
           style={{ left: `${b.x}%` }}
         >
-          <span className="drop-shadow-[0_10px_18px_rgb(0_0_0/0.45)]">
+          <span className="reaction-burst-spring drop-shadow-[0_10px_18px_rgb(0_0_0/0.45)]">
             <Emoji emoji={b.emoji} size={104} />
           </span>
           {b.name && (

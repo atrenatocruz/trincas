@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
-export const REACTIONS = ['😂', '👏', '😤', '😱', '🔥', '💩', '🖕']
-const SHOW_MS = 1300
+export const REACTIONS = ['❤️', '😂', '👏', '😤', '😱', '🔥', '💩']
+const SHOW_MS = 1600
 
 /**
  * Reações a mostrar agora, por jogador. Só aparecem as que chegam enquanto o ecrã
