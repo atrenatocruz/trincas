@@ -168,6 +168,27 @@ export const joinRoom = mutation({
   },
 })
 
+/** O anfitrião cancela a sala antes do jogo começar: a sala e os lugares desaparecem. */
+export const cancelRoom = mutation({
+  args: { code: v.string(), token: v.string() },
+  handler: async (ctx, { code, token }) => {
+    const room = await ctx.db
+      .query('rooms')
+      .withIndex('by_code', (q) => q.eq('code', code.trim().toUpperCase()))
+      .unique()
+    if (!room) return
+    const host = room.hostPlayerId ? await ctx.db.get('players', room.hostPlayerId) : null
+    if (!host || host.token !== token) throw new ConvexError('Só o anfitrião pode cancelar a sala.')
+    if (room.status !== 'lobby') throw new ConvexError('O jogo já começou.')
+    const players = await ctx.db
+      .query('players')
+      .withIndex('by_room', (q) => q.eq('roomId', room._id))
+      .collect()
+    for (const p of players) await ctx.db.delete('players', p._id)
+    await ctx.db.delete('rooms', room._id)
+  },
+})
+
 export const getRoomState = query({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {

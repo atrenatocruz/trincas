@@ -3,6 +3,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { buildInviteLink } from '../../logic/onlineRoute.js'
 import { BackButton } from '../../components/BackButton.jsx'
+import { ConfirmDialog } from '../../components/ConfirmDialog.jsx'
 import { Avatar } from '../../account/Avatar.jsx'
 import { LiveGames, SectionTitle } from '../home/LiveGames.jsx'
 import { useMyLiveGames } from '../home/liveGamesData.js'
@@ -232,10 +233,24 @@ function InviteView({ code, busy, error, onJoin, onExit }) {
 /** Sala de espera: convidar, lista de jogadores, começar. */
 function WaitingRoom({ identity, roomState, onExit }) {
   const startGame = useMutation(api.game.startGame)
+  const cancelRoom = useMutation(api.rooms.cancelRoom)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
 
+  if (roomState === null) {
+    // O anfitrião cancelou a sala (ou ela já não existe).
+    return (
+      <div className="mx-auto flex min-h-screen-safe max-w-md flex-col items-center justify-center px-6 text-center">
+        <h1 className="font-display text-3xl font-bold text-paper">Sala cancelada</h1>
+        <p className="mt-2 font-body text-paper/70">O anfitrião cancelou esta sala.</p>
+        <button type="button" onClick={onExit} className={`${PRIMARY} mt-8`}>
+          Voltar ao menu
+        </button>
+      </div>
+    )
+  }
   if (!roomState) return <p className="pt-24 text-center font-body text-paper/70">A carregar…</p>
 
   const players = roomState.players
@@ -345,6 +360,14 @@ function WaitingRoom({ identity, roomState, onExit }) {
                 São precisos pelo menos 2 jogadores.
               </p>
             )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmCancel(true)}
+              className="mt-4 w-full py-2 font-body text-base font-semibold text-[#F2A7AE] active:text-paper disabled:opacity-40"
+            >
+              Cancelar sala
+            </button>
           </>
         ) : (
           <p className="text-center font-body text-paper/80">
@@ -357,6 +380,31 @@ function WaitingRoom({ identity, roomState, onExit }) {
           </p>
         )}
       </div>
+
+      {confirmCancel && (
+        <ConfirmDialog
+          title="Cancelar sala?"
+          message={
+            players.length > 1
+              ? 'A sala fecha e os outros jogadores saem. Não dá para desfazer.'
+              : 'A sala fecha. Não dá para desfazer.'
+          }
+          confirmLabel="Cancelar sala"
+          cancelLabel="Voltar"
+          onConfirm={async () => {
+            setConfirmCancel(false)
+            setBusy(true)
+            try {
+              await cancelRoom({ code: identity.roomCode, token: identity.token })
+              onExit()
+            } catch (err) {
+              setError(errorText(err))
+              setBusy(false)
+            }
+          }}
+          onCancel={() => setConfirmCancel(false)}
+        />
+      )}
     </div>
   )
 }

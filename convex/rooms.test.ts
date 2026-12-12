@@ -116,3 +116,27 @@ test('online play needs an account: guests cannot create or join rooms', async (
     /conta/,
   )
 })
+
+test('cancelRoom: só o anfitrião, só antes de começar; apaga a sala e os lugares', async () => {
+  const t = convexTest(schema, modules)
+  const host = await (await as(t, 'Ana')).mutation(api.rooms.createRoom, {})
+  const guest = await (await as(t, 'Bruno')).mutation(api.rooms.joinRoom, { code: host.roomCode })
+
+  await expect(
+    t.mutation(api.rooms.cancelRoom, { code: host.roomCode, token: guest.token }),
+  ).rejects.toThrow('anfitrião')
+
+  await t.mutation(api.rooms.cancelRoom, { code: host.roomCode, token: host.token })
+  expect(await t.query(api.rooms.getRoomState, { code: host.roomCode })).toBeNull()
+  expect(await t.run((ctx: any) => ctx.db.query('players').collect())).toEqual([])
+})
+
+test('cancelRoom recusa um jogo já começado', async () => {
+  const t = convexTest(schema, modules)
+  const host = await (await as(t, 'Ana')).mutation(api.rooms.createRoom, {})
+  await (await as(t, 'Bruno')).mutation(api.rooms.joinRoom, { code: host.roomCode })
+  await t.mutation(api.game.startGame, { code: host.roomCode, token: host.token })
+  await expect(
+    t.mutation(api.rooms.cancelRoom, { code: host.roomCode, token: host.token }),
+  ).rejects.toThrow('começou')
+})

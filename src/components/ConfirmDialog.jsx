@@ -1,4 +1,11 @@
-export function ConfirmDialog({ title, message, confirmLabel = 'Confirmar', onConfirm, onCancel }) {
+export function ConfirmDialog({
+  title,
+  message,
+  confirmLabel = 'Confirmar',
+  cancelLabel = 'Cancelar',
+  onConfirm,
+  onCancel,
+}) {
   return (
     <div
       className="fixed inset-0 z-50 overscroll-contain flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm"
@@ -15,7 +22,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Confirmar', onCo
             onClick={onCancel}
             className="flex-1 rounded-full border border-ink/20 px-4 py-3 font-display font-semibold text-ink"
           >
-            Cancelar
+            {cancelLabel}
           </button>
           <button
             type="button"
