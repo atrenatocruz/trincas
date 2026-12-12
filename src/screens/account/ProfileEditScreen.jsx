@@ -2,64 +2,22 @@ import { BackButton } from '../../components/BackButton.jsx'
 import { useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
-import { PillButton } from '../../components/PillButton.jsx'
 import { Avatar } from '../../account/Avatar.jsx'
-import { publicUrl } from '../../account/publicUrl.js'
+import { usePhotoUpload } from '../../account/usePhotoUpload.js'
 import { friendlyError } from '../../account/errors.js'
 
 const INPUT =
   'w-full rounded-lg border border-ink/15 bg-white px-4 py-3 font-body text-base text-ink placeholder:text-ink-soft/50 focus:border-garnet focus:outline-none'
-const PHOTO_SIZE = 512
 
-/** Corta ao centro em quadrado e reduz para JPEG — as fotos do telemóvel são enormes. */
-async function toSquareJpeg(file) {
-  const bitmap = await createImageBitmap(file)
-  const side = Math.min(bitmap.width, bitmap.height)
-  const out = Math.min(side, PHOTO_SIZE)
-  const canvas = document.createElement('canvas')
-  canvas.width = out
-  canvas.height = out
-  canvas
-    .getContext('2d')
-    .drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out)
-  bitmap.close()
-  return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
-}
-
-/**
- * Editar perfil. Com `isOnboarding`, é o passo obrigatório depois de criar conta
- * (o username é o que os amigos usam para te juntar a um jogo).
- */
-export function ProfileEditScreen({ me, isOnboarding = false, onDone, onSignOut }) {
+/** Editar perfil (o registo novo faz isto em passos: OnboardingScreen). */
+export function ProfileEditScreen({ me, onDone }) {
   const updateProfile = useMutation(api.users.updateProfile)
-  const generateUploadUrl = useMutation(api.users.generatePhotoUploadUrl)
-  const setPhoto = useMutation(api.users.setPhoto)
   const fileInput = useRef(null)
   const [name, setName] = useState(me.name ?? '')
   const [username, setUsername] = useState(me.username ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [photoBusy, setPhotoBusy] = useState(false)
-
-  async function handlePhoto(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setError('')
-    setPhotoBusy(true)
-    try {
-      const blob = await toSquareJpeg(file)
-      const url = await generateUploadUrl()
-      const res = await fetch(publicUrl(url), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob })
-      if (!res.ok) throw new Error('upload failed')
-      const { storageId } = await res.json()
-      await setPhoto({ storageId })
-    } catch (err) {
-      setError(friendlyError(err, 'Não foi possível carregar a foto.'))
-    } finally {
-      setPhotoBusy(false)
-    }
-  }
+  const { photoBusy, handlePhoto } = usePhotoUpload(setError)
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -77,19 +35,11 @@ export function ProfileEditScreen({ me, isOnboarding = false, onDone, onSignOut 
   return (
     <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div className="flex min-h-9 items-center justify-between">
-        {isOnboarding ? <span /> : <BackButton onClick={onDone}>Voltar</BackButton>}
-        {isOnboarding && <PillButton onClick={onSignOut}>Terminar sessão</PillButton>}
+        <BackButton onClick={onDone}>Voltar</BackButton>
       </div>
 
       <header className="mt-6 text-center">
-        <h1 className="font-display text-3xl font-bold text-paper">
-          {isOnboarding ? 'O teu perfil' : 'Editar perfil'}
-        </h1>
-        {isOnboarding && (
-          <p className="mt-2 font-body text-paper/70">
-            Escolhe um @username para os teus amigos te adicionarem aos jogos.
-          </p>
-        )}
+        <h1 className="font-display text-3xl font-bold text-paper">Editar perfil</h1>
       </header>
 
       <form onSubmit={handleSubmit} className="mt-6 rounded-card bg-paper p-6 shadow-stack">
@@ -159,7 +109,7 @@ export function ProfileEditScreen({ me, isOnboarding = false, onDone, onSignOut 
         )}
 
         <button type="submit" disabled={busy || photoBusy} className="mt-6 btn-primary">
-          {busy ? 'A guardar…' : isOnboarding ? 'Continuar' : 'Guardar'}
+          {busy ? 'A guardar…' : 'Guardar'}
         </button>
       </form>
     </div>

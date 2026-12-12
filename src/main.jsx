@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ConvexReactClient } from 'convex/react'
 import { ConvexAuthProvider } from '@convex-dev/auth/react'
 import './index.css'
+import './components/largeText.js' // aplica o modo texto maior logo no arranque
 import App from './App.jsx'
 import { AccountProvider } from './account/AccountProvider.jsx'
 import { PushRegistration } from './account/usePushNotifications.js'

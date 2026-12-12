@@ -18,6 +18,7 @@ import { holdCard, releaseHold, useCardFlights } from './game/cardFlights.jsx'
 import { HeldCard, usePileDrag } from './game/pileDrag.jsx'
 import { TurnBanner } from './game/TurnBanner.jsx'
 import { toggleFourColor, useFourColor } from '../../components/deckColors.js'
+import { toggleLargeText, useLargeText } from '../../components/largeText.js'
 import { Emoji } from './game/Emoji.jsx'
 import { cardName } from './game/cards.js'
 
@@ -76,6 +77,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
   })
   const [pickerOpen, setPickerOpen] = useState(false)
   const fourColor = useFourColor()
+  const largeText = useLargeText()
 
   const [selectedIds, setSelectedIds] = useState([])
   const [opening, setOpening] = useState(false)
@@ -549,6 +551,18 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
           A tua mão · {myHand.length}
         </p>
         <div className="flex items-center gap-1 font-body text-xs font-semibold text-paper/60">
+          <button
+            type="button"
+            onClick={toggleLargeText}
+            aria-pressed={largeText}
+            aria-label={largeText ? 'Texto normal' : 'Texto maior'}
+            className={`flex h-8 w-8 items-baseline justify-center rounded-full pt-1.5 font-display font-bold leading-none text-paper ${
+              largeText ? 'bg-paper/25' : 'bg-paper/10'
+            }`}
+          >
+            <span className="text-[11px]">a</span>
+            <span className="text-[17px]">A</span>
+          </button>
           <button
             type="button"
             onClick={toggleFourColor}

@@ -18,6 +18,10 @@
     touch-action: manipulation;
     color-scheme: dark;
   }
+  /* Modo texto maior: tudo o que é medido em rem cresce. */
+  html.large-text {
+    font-size: 115%;
+  }
 
   body {
     @apply bg-felt text-ink font-body antialiased;

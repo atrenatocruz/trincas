@@ -22,6 +22,8 @@ export default defineSchema({
     isAnonymous: v.optional(v.boolean()),
     username: v.optional(v.string()),
     imageId: v.optional(v.id('_storage')),
+    // Preferências de visualização (seguem a conta para qualquer telemóvel).
+    prefs: v.optional(v.object({ fourColorDeck: v.optional(v.boolean()), largeText: v.optional(v.boolean()) })),
   })
     .index('email', ['email'])
     .index('by_username', ['username']),

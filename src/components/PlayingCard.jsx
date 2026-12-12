@@ -117,8 +117,10 @@ function CardBack() {
   )
 }
 
-export function PlayingCard({ card, faceDown = false, className = 'w-20', ...rest }) {
-  const fourColor = useFourColor()
+/** `fourColor`: força as cores (para mostrar os dois baralhos lado a lado); por omissão segue a preferência. */
+export function PlayingCard({ card, faceDown = false, className = 'w-20', fourColor: forced, ...rest }) {
+  const preferred = useFourColor()
+  const fourColor = forced ?? preferred
   if (!faceDown && !card) return null
   return (
     <svg

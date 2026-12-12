@@ -33,7 +33,7 @@ export const me = query({
     if (userId === null) return null
     const user = await ctx.db.get(userId)
     if (!user) return null
-    return { ...(await publicProfile(ctx, user)), email: user.email ?? null }
+    return { ...(await publicProfile(ctx, user)), email: user.email ?? null, prefs: user.prefs ?? {} }
   },
 })
 
@@ -57,6 +57,16 @@ export const updateProfile = mutation({
       throw new ConvexError('Esse username já está ocupado.')
     }
     await ctx.db.patch(userId, { name, username })
+  },
+})
+
+/** Guarda preferências de visualização (só as que vierem). */
+export const setPrefs = mutation({
+  args: { fourColorDeck: v.optional(v.boolean()), largeText: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx)
+    const user = await ctx.db.get(userId)
+    await ctx.db.patch(userId, { prefs: { ...user?.prefs, ...args } })
   },
 })
 

@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PlayingCard } from '../../../components/PlayingCard.jsx'
 import { cardName } from './cards.js'
+import { useLargeText } from '../../../components/largeText.js'
 
 const CARD_WIDTH = 68
+const CARD_WIDTH_LARGE = 80 // modo texto maior
 const MIN_VISIBLE = 22 // parte mínima de cada carta que fica à vista (área de toque)
 const MAX_PER_ROW = 11 // a partir de 12 cartas, 2 filas: cartas mais à vista em telemóveis pequenos
 const DRAG_THRESHOLD = 8 // px na horizontal antes de começar a arrastar (abaixo disso é um toque)
@@ -19,9 +21,9 @@ function useWidth(ref) {
 }
 
 /** Quantas filas e quantas cartas por fila: numa fila só cabem cartas com pelo menos MIN_VISIBLE à vista. */
-function rowLayout(n, width) {
+function rowLayout(n, width, cardWidth) {
   if (!width || n === 0) return { perRow: Math.max(n, 1), rows: 1 }
-  const fit = Math.max(1, Math.min(MAX_PER_ROW, Math.floor((width - CARD_WIDTH) / MIN_VISIBLE) + 1))
+  const fit = Math.max(1, Math.min(MAX_PER_ROW, Math.floor((width - cardWidth) / MIN_VISIBLE) + 1))
   const rows = Math.ceil(n / fit)
   return { perRow: Math.ceil(n / rows), rows }
 }
@@ -52,6 +54,7 @@ export function Hand({
 }) {
   const ref = useRef(null)
   const width = useWidth(ref)
+  const largeText = useLargeText()
   const [drag, setDrag] = useState(null) // { id, from, startX, startY, dx, dy, active }
   // Ao largar: a carta parte de onde o dedo a deixou (sem salto) e desliza para o lugar novo.
   const [settle, setSettle] = useState(null) // { id, x, y }
@@ -101,13 +104,13 @@ export function Hand({
     return () => cancelAnimationFrame(id)
   }, [settle])
   const n = cards.length
-  const { perRow } = rowLayout(n, width)
+  const cardWidth = largeText ? CARD_WIDTH_LARGE : CARD_WIDTH
+  const { perRow } = rowLayout(n, width, cardWidth)
   // As filas têm todas o mesmo espaçamento (o da fila mais cheia), para as cartas alinharem.
   const step =
     perRow > 1 && width
-      ? Math.max(MIN_VISIBLE, Math.min(CARD_WIDTH + 4, (width - CARD_WIDTH) / (perRow - 1)))
+      ? Math.max(MIN_VISIBLE, Math.min(cardWidth + 4, (width - cardWidth) / (perRow - 1)))
       : 0
-  const cardWidth = CARD_WIDTH
   const rowOf = (i) => Math.floor(i / perRow)
   const rows = []
   for (let start = 0; start < n; start += perRow)

@@ -5,6 +5,7 @@ import { api } from '../../../convex/_generated/api'
 import { useAccount } from '../../account/useAccount.js'
 import { AuthScreen } from './AuthScreen.jsx'
 import { ProfileEditScreen } from './ProfileEditScreen.jsx'
+import { OnboardingScreen } from './OnboardingScreen.jsx'
 import { ProfileScreen } from './ProfileScreen.jsx'
 
 /** Login → (onboarding) → perfil. Só montado quando há backend. */
@@ -31,7 +32,7 @@ export function AccountScreens({ onExit }) {
   }
 
   if (!me.username) {
-    return <ProfileEditScreen me={me} isOnboarding onDone={() => {}} onSignOut={handleSignOut} />
+    return <OnboardingScreen me={me} onSignOut={handleSignOut} />
   }
   if (editing) return <ProfileEditScreen me={me} onDone={() => setEditing(false)} />
   return (

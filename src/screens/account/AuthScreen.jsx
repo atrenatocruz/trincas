@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useAuthActions } from '@convex-dev/auth/react'
 import { useConvex } from 'convex/react'
 import { friendlyError } from '../../account/errors.js'
+import { STEP_INPUT, StepShell } from './StepShell.jsx'
 
 const INPUT =
   'w-full rounded-lg border border-ink/15 bg-white px-4 py-3 font-body text-base text-ink placeholder:text-ink-soft/50 focus:border-garnet focus:outline-none'
@@ -13,6 +14,8 @@ export function AuthScreen({ onBack }) {
   // null: ainda a escolher entre "já tenho conta" e "é a primeira vez".
   const [flow, setFlow] = useState(null)
   const [showPassword, setShowPassword] = useState(false)
+  // Registo em passos: primeiro o email, depois a palavra-passe.
+  const [signUpStep, setSignUpStep] = useState('email')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -24,6 +27,10 @@ export function AuthScreen({ onBack }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    await submit()
+  }
+
+  async function submit() {
     setError('')
     setDetail('')
     if (isSignUp && password.length < 8) {
@@ -55,6 +62,90 @@ export function AuthScreen({ onBack }) {
 
   if (!flow) return <ChooseFlow onBack={onBack} onChoose={setFlow} />
 
+  function goTo(next) {
+    setError('')
+    setDetail('')
+    next()
+  }
+
+  if (isSignUp && signUpStep === 'email') {
+    return (
+      <StepShell
+        step={1}
+        title="Qual é o teu email?"
+        subtitle="É com ele que vais entrar na tua conta."
+        onBack={() => goTo(() => setFlow(null))}
+        onSubmit={() => {
+          if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+            setError('Escreve um email válido, por exemplo nome@gmail.com.')
+            return
+          }
+          goTo(() => setSignUpStep('password'))
+        }}
+        submitLabel="Continuar"
+        error={error}
+      >
+        <input
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoFocus
+          aria-label="Email"
+          placeholder="nome@gmail.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={STEP_INPUT}
+        />
+        <button
+          type="button"
+          onClick={() => goTo(() => setFlow('signIn'))}
+          className="mt-5 py-2 font-body text-base font-medium text-paper/85 underline underline-offset-4"
+        >
+          Afinal já tenho conta
+        </button>
+      </StepShell>
+    )
+  }
+
+  if (isSignUp) {
+    return (
+      <StepShell
+        step={2}
+        title="Escolhe uma palavra-passe"
+        subtitle="Pelo menos 8 letras ou números. Guarda-a bem: vais precisar dela para entrar."
+        onBack={() => goTo(() => setSignUpStep('email'))}
+        onSubmit={submit}
+        submitLabel="Criar a minha conta"
+        busy={busy}
+        error={error}
+      >
+        <div className="relative">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
+            autoFocus
+            aria-label="Palavra-passe"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={`${STEP_INPUT} pr-24`}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-pressed={showPassword}
+            className="absolute inset-y-0 right-2 my-auto h-10 rounded-md px-3 font-body text-base font-semibold text-garnet"
+          >
+            {showPassword ? 'Esconder' : 'Mostrar'}
+          </button>
+        </div>
+        <p className="mt-2 font-body text-sm text-paper/60">Conta para {email.trim()}</p>
+        {detail && <p className="mt-1 break-words font-mono text-[11px] text-paper/50">{detail}</p>}
+      </StepShell>
+    )
+  }
+
   return (
     <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
       <div>
@@ -73,12 +164,10 @@ export function AuthScreen({ onBack }) {
         <header className="mb-6 text-center">
           <TrincasMark className="mx-auto mb-3 h-14 w-14" />
           <h1 className="font-display text-3xl font-bold text-paper">
-            {isSignUp ? 'Criar conta nova' : 'Entrar na tua conta'}
+            Entrar na tua conta
           </h1>
           <p className="mt-2 font-body text-paper/70">
-            {isSignUp
-              ? 'Escreve o teu email e escolhe uma palavra-passe nova.'
-              : 'Escreve o email e a palavra-passe com que criaste a conta.'}
+            Escreve o email e a palavra-passe com que criaste a conta.
           </p>
         </header>
 
@@ -100,15 +189,14 @@ export function AuthScreen({ onBack }) {
           />
 
           <label className="mt-4 block font-body text-base font-semibold text-ink" htmlFor="auth-password">
-            {isSignUp ? 'Escolhe uma palavra-passe' : 'Palavra-passe'}
+            Palavra-passe
           </label>
           <div className="relative mt-1">
             <input
               id="auth-password"
               type={showPassword ? 'text' : 'password'}
-              autoComplete={isSignUp ? 'new-password' : 'current-password'}
+              autoComplete="current-password"
               required
-              minLength={isSignUp ? 8 : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={`${INPUT} pr-20`}
@@ -122,7 +210,6 @@ export function AuthScreen({ onBack }) {
               {showPassword ? 'Esconder' : 'Mostrar'}
             </button>
           </div>
-          {isSignUp && <p className="mt-1 font-body text-sm text-ink-soft">Pelo menos 8 letras ou números.</p>}
 
           {error && (
             <p role="alert" className="mt-3 font-body text-sm font-medium text-garnet">
@@ -132,20 +219,21 @@ export function AuthScreen({ onBack }) {
           {detail && <p className="mt-1 break-words font-mono text-[11px] text-ink-soft/70">{detail}</p>}
 
           <button type="submit" disabled={busy} className="mt-6 btn-primary">
-            {busy ? 'Aguarda…' : isSignUp ? 'Criar a minha conta' : 'Entrar'}
+            {busy ? 'Aguarda…' : 'Entrar'}
           </button>
         </form>
 
         <button
           type="button"
           onClick={() => {
-            setFlow(isSignUp ? 'signIn' : 'signUp')
+            setFlow('signUp')
+            setSignUpStep('email')
             setError('')
             setDetail('')
           }}
           className="mx-auto mt-6 py-2 font-body text-base font-medium text-paper/85 underline underline-offset-4"
         >
-          {isSignUp ? 'Afinal já tenho conta' : 'Ainda não tenho conta'}
+          Ainda não tenho conta
         </button>
       </div>
     </div>

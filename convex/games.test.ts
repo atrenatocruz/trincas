@@ -75,6 +75,15 @@ test('saveFinished rejects anonymous callers and repeated players', async () => 
   ).rejects.toThrow('Jogador repetido')
 })
 
+test('setPrefs guarda as preferências na conta, sem apagar as outras', async () => {
+  const { asAna } = await setup()
+  await asAna.mutation(api.users.setPrefs, { fourColorDeck: true })
+  await asAna.mutation(api.users.setPrefs, { largeText: true })
+  expect((await asAna.query(api.users.me, {}))?.prefs).toEqual({ fourColorDeck: true, largeText: true })
+  await asAna.mutation(api.users.setPrefs, { fourColorDeck: false })
+  expect((await asAna.query(api.users.me, {}))?.prefs).toEqual({ fourColorDeck: false, largeText: true })
+})
+
 test('updateProfile enforces unique, valid usernames', async () => {
   const { asAna, asBruno } = await setup()
   await expect(asBruno.mutation(api.users.updateProfile, { name: 'B', username: '@ANA' })).rejects.toThrow(
