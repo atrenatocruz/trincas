@@ -1,5 +1,5 @@
 import { TrincasLogo } from '../components/TrincasLogo.jsx'
-import { Shape } from '../components/CardShape.jsx'
+import { PlayingCard } from '../components/PlayingCard.jsx'
 import { PillButton } from '../components/PillButton.jsx'
 import { Avatar } from '../account/Avatar.jsx'
 import { ROUNDS, TOTAL_ROUNDS } from '../data/rounds.js'
@@ -8,21 +8,6 @@ import { LiveGames } from './home/LiveGames.jsx'
 const NO_ACCOUNT = { enabled: false, isLoading: false, me: null }
 
 const ICONS = {
-  // Duas cartas e um lápis: marcar os pontos de um jogo à mesa.
-  score: (
-    <>
-      <rect x="3" y="4" width="11" height="15" rx="2" />
-      <path d="M14 8.5 19.5 14 13 20.5H7.5V15z" />
-    </>
-  ),
-  // Leque de cartas com sinal: jogar online.
-  online: (
-    <>
-      <rect x="5" y="6" width="9" height="13" rx="2" transform="rotate(-10 9.5 12.5)" />
-      <rect x="10" y="5" width="9" height="13" rx="2" transform="rotate(8 14.5 11.5)" />
-      <path d="M16.5 2.5a4 4 0 0 1 3 3" />
-    </>
-  ),
   play: <path d="M8 5.5v13l10-6.5z" />,
   rules: (
     <>
@@ -42,38 +27,28 @@ const PAPER = '#FBF6EA'
 const GOLD = '#DCB877'
 const GARNET = '#8C2F39'
 
-/** Ilustrações dos modos de jogo, no estilo das cartas (fundo de pano verde). */
-const MODE_ART = {
-  // Bloco de pontos com marcas de contagem e um lápis dourado.
-  score: (
-    <svg viewBox="0 0 48 48" className="h-9 w-9" aria-hidden="true">
-      <rect x="9" y="7" width="24" height="32" rx="3.5" fill={PAPER} />
-      <rect x="9" y="7" width="24" height="7" rx="3.5" fill={GOLD} />
-      <rect x="9" y="11" width="24" height="3" fill={GOLD} />
-      <g stroke={GARNET} strokeWidth="1.8" strokeLinecap="round">
-        <path d="M14 20v6M17.5 20v6M21 20v6M24.5 20v6M12.5 25.5l13.5-5" />
-        <path d="M14 31v4M17.5 31v4" />
-      </g>
-      <g transform="rotate(40 34 30)">
-        <rect x="31.5" y="16" width="5" height="20" rx="1.2" fill={GOLD} stroke="#2F4A3C" strokeWidth="1" />
-        <path d="M31.5 36h5l-2.5 5z" fill={PAPER} stroke="#2F4A3C" strokeWidth="1" strokeLinejoin="round" />
-      </g>
-    </svg>
-  ),
-  // Telemóvel com uma carta no ecrã e sinal.
-  online: (
-    <svg viewBox="0 0 48 48" className="h-9 w-9" aria-hidden="true">
-      <rect x="11" y="6" width="22" height="37" rx="4.5" fill="none" stroke={PAPER} strokeWidth="2.4" />
-      <path d="M19 9.5h6" stroke={PAPER} strokeWidth="2" strokeLinecap="round" />
-      <rect x="15.5" y="15" width="13" height="18" rx="2.2" fill={PAPER} />
-      <Shape name="hearts" x={22} y={24} size={8.5} fill={GARNET} />
-      <g fill="none" stroke={GOLD} strokeWidth="2.2" strokeLinecap="round">
-        <path d="M36 15a5 5 0 0 1 0 8" />
-        <path d="M39.5 11.5a10 10 0 0 1 0 15" />
-      </g>
-    </svg>
-  ),
-}
+// Bloco de pontos com marcas de contagem e um lápis dourado (jogo à mesa).
+const SCORE_ART = (
+  <svg viewBox="0 0 48 48" className="h-7 w-7" aria-hidden="true">
+    <rect x="9" y="7" width="24" height="32" rx="3.5" fill={PAPER} />
+    <rect x="9" y="7" width="24" height="7" rx="3.5" fill={GOLD} />
+    <rect x="9" y="11" width="24" height="3" fill={GOLD} />
+    <g stroke={GARNET} strokeWidth="1.8" strokeLinecap="round">
+      <path d="M14 20v6M17.5 20v6M21 20v6M24.5 20v6M12.5 25.5l13.5-5" />
+      <path d="M14 31v4M17.5 31v4" />
+    </g>
+    <g transform="rotate(40 34 30)">
+      <rect x="31.5" y="16" width="5" height="20" rx="1.2" fill={GOLD} stroke="#2F4A3C" strokeWidth="1" />
+      <path d="M31.5 36h5l-2.5 5z" fill={PAPER} stroke="#2F4A3C" strokeWidth="1" strokeLinejoin="round" />
+    </g>
+  </svg>
+)
+
+const FAN = [
+  { card: { id: 'a', rank: 'A', suit: 'spades' }, rotate: -14, x: -30, y: 6 },
+  { card: { id: 'k', rank: 'K', suit: 'hearts' }, rotate: 0, x: 0, y: 0 },
+  { card: { id: 'q', rank: 'Q', suit: 'diamonds' }, rotate: 14, x: 30, y: 6 },
+]
 
 function Icon({ name, className = 'h-6 w-6' }) {
   return (
@@ -92,46 +67,60 @@ function Icon({ name, className = 'h-6 w-6' }) {
   )
 }
 
-/** Opção grande do menu: ícone, título, descrição curta. */
-function MenuCard({ icon, title, description, onClick, highlight = false }) {
+/** O modo principal: cartão grande, com as cartas em leque. */
+function OnlineHero({ onClick }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-4 rounded-card p-4 text-left shadow-card transition-transform duration-100 active:scale-[0.98] ${
-        highlight ? 'bg-garnet text-paper' : 'bg-paper text-ink'
-      }`}
+      className="relative block w-full overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-garnet to-garnet-dark p-6 text-left text-paper shadow-stack ring-1 ring-paper/10 transition-transform duration-150 active:scale-[0.98]"
     >
-      <span
-        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
-          highlight ? 'bg-paper/15 text-paper' : 'bg-felt text-paper shadow-inner'
-        }`}
-      >
-        {MODE_ART[icon] ?? <Icon name={icon} />}
+      <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-gold-light/15 blur-2xl" />
+      <span aria-hidden="true" className="relative mx-auto block h-32 w-40">
+        {FAN.map(({ card, rotate, x, y }) => (
+          <span
+            key={card.id}
+            className="absolute left-1/2 top-2 w-[4.5rem]"
+            style={{ transform: `translateX(calc(-50% + ${x}px)) translateY(${y}px) rotate(${rotate}deg)`, transformOrigin: '50% 120%' }}
+          >
+            <PlayingCard card={card} className="w-full" />
+          </span>
+        ))}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-display text-lg font-semibold">{title}</span>
-        <span className={`block font-body text-sm ${highlight ? 'text-paper/80' : 'text-ink-soft'}`}>
-          {description}
+      <span className="relative mt-4 flex items-end justify-between gap-3">
+        <span>
+          <span className="block font-display text-3xl font-bold leading-tight">Jogar online</span>
+          <span className="mt-1 block font-body text-base text-paper/75">Com amigos, à distância.</span>
         </span>
-      </span>
-      <span aria-hidden="true" className={`text-2xl ${highlight ? 'text-paper/70' : 'text-ink-soft/60'}`}>
-        ›
+        <span
+          aria-hidden="true"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-garnet shadow-card"
+        >
+          <Icon name="play" className="h-5 w-5 translate-x-px fill-current" />
+        </span>
       </span>
     </button>
   )
 }
 
-/** Atalho pequeno (regras, histórico). */
-function Shortcut({ icon, label, onClick }) {
+/** Linha de uma lista agrupada (estilo iOS): ícone, título e, opcional, uma nota curta. */
+function Row({ art, title, note, onClick }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-1 flex-col items-center gap-1.5 rounded-card border border-paper/15 bg-paper/5 px-3 py-3 text-paper/85 transition-colors active:bg-paper/15"
+      className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-paper transition-colors active:bg-paper/10"
     >
-      <Icon name={icon} className="h-5 w-5" />
-      <span className="font-body text-sm font-medium">{label}</span>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-felt-dark/60 text-paper/90">
+        {art}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-body text-base font-semibold">{title}</span>
+        {note && <span className="block truncate font-body text-sm text-paper/60">{note}</span>}
+      </span>
+      <span aria-hidden="true" className="text-xl text-paper/35">
+        ›
+      </span>
     </button>
   )
 }
@@ -152,8 +141,8 @@ export function HomeScreen({
   const round = inProgress ? ROUNDS[localGame.currentRoundIndex] : null
 
   return (
-    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
-      <div className="flex min-h-10 justify-end">
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-5 py-5">
+      <div className="flex min-h-10 items-center justify-end">
         {account.enabled &&
           !account.isLoading &&
           (me ? (
@@ -170,46 +159,31 @@ export function HomeScreen({
           ))}
       </div>
 
-      <div className="flex flex-1 flex-col justify-center py-6">
-        <header className="mb-10 text-center">
+      <div className="flex flex-1 flex-col justify-center gap-5 py-6">
+        <header className="text-center">
           <TrincasLogo />
-          <p className="mt-3 font-body text-paper/70">7 rondas. Quem tiver menos pontos, ganha.</p>
         </header>
 
         {account.enabled && <LiveGames onOpen={onOpenLiveGame} />}
 
-        <nav aria-label="Modos de jogo" className="space-y-3">
+        <OnlineHero onClick={onPlayOnline} />
+
+        <nav
+          aria-label="Mais"
+          className="divide-y divide-paper/10 overflow-hidden rounded-[1.25rem] bg-paper/[0.07] ring-1 ring-paper/10 backdrop-blur"
+        >
           {inProgress && (
-            <MenuCard
-              highlight
-              icon="play"
-              title="Continuar jogo"
-              description={`Ronda ${round.number} de ${TOTAL_ROUNDS} · ${localGame.players.map((p) => p.name).join(', ')}`}
+            <Row
+              art={<Icon name="play" className="h-5 w-5 fill-current" />}
+              title="Continuar jogo à mesa"
+              note={`Ronda ${round.number} de ${TOTAL_ROUNDS}`}
               onClick={onContinueLocal}
             />
           )}
-          <MenuCard
-            icon="score"
-            title="Marcar pontos"
-            description="Jogam à mesa com cartas; a app conta os pontos."
-            onClick={onNewLocal}
-          />
-          <MenuCard
-            icon="online"
-            title="Jogar online"
-            description={
-              account.enabled && !account.me
-                ? 'Com conta: as cartas no telemóvel, com amigos à distância.'
-                : 'As cartas no telemóvel, com amigos à distância.'
-            }
-            onClick={onPlayOnline}
-          />
+          <Row art={SCORE_ART} title="Marcar pontos" note="Jogo com cartas à mesa" onClick={onNewLocal} />
+          <Row art={<Icon name="rules" className="h-5 w-5" />} title="Regras" onClick={onViewRules} />
+          <Row art={<Icon name="history" className="h-5 w-5" />} title="Histórico" onClick={onViewHistory} />
         </nav>
-
-        <div className="mt-6 flex gap-3">
-          <Shortcut icon="rules" label="Regras" onClick={onViewRules} />
-          <Shortcut icon="history" label="Histórico" onClick={onViewHistory} />
-        </div>
       </div>
     </div>
   )
