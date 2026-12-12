@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as friends from "../friends.js";
 import type * as game from "../game.js";
 import type * as games from "../games.js";
 import type * as http from "../http.js";
@@ -29,6 +30,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  friends: typeof friends;
   game: typeof game;
   games: typeof games;
   http: typeof http;

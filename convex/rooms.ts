@@ -3,6 +3,7 @@ import { mutation, query, MutationCtx, QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { v, ConvexError } from 'convex/values'
 import { getAuthUserId } from '@convex-dev/auth/server'
+import { clearRoomInvites } from './friends'
 
 /** Com sessão iniciada, o nome vem do perfil; sem sessão, é preciso escrever um. */
 /** Jogar online exige conta: o nome do lugar vem sempre do perfil. */
@@ -163,6 +164,7 @@ export const joinRoom = mutation({
       hand: [],
       userId,
     })
+    await clearRoomInvites(ctx, room._id, userId)
 
     return { roomCode: room.code, token, playerId }
   },
@@ -185,6 +187,7 @@ export const cancelRoom = mutation({
       .withIndex('by_room', (q) => q.eq('roomId', room._id))
       .collect()
     for (const p of players) await ctx.db.delete('players', p._id)
+    await clearRoomInvites(ctx, room._id)
     await ctx.db.delete('rooms', room._id)
   },
 })

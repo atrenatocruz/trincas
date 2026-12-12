@@ -4,6 +4,7 @@ import { PillButton } from '../components/PillButton.jsx'
 import { Avatar } from '../account/Avatar.jsx'
 import { ROUNDS, TOTAL_ROUNDS } from '../data/rounds.js'
 import { LiveGames } from './home/LiveGames.jsx'
+import { Invites } from './home/Invites.jsx'
 
 const NO_ACCOUNT = { enabled: false, isLoading: false, me: null }
 
@@ -164,6 +165,7 @@ export function HomeScreen({
           <TrincasLogo />
         </header>
 
+        {account.enabled && <Invites onOpen={onOpenLiveGame} />}
         {account.enabled && <LiveGames onOpen={onOpenLiveGame} />}
 
         <OnlineHero onClick={onPlayOnline} />

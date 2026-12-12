@@ -6,6 +6,7 @@ import { useAccount } from '../../account/useAccount.js'
 import { AuthScreen } from './AuthScreen.jsx'
 import { ProfileEditScreen } from './ProfileEditScreen.jsx'
 import { OnboardingScreen } from './OnboardingScreen.jsx'
+import { FriendsScreen } from './FriendsScreen.jsx'
 import { ProfileScreen } from './ProfileScreen.jsx'
 
 /** Login → (onboarding) → perfil. Só montado quando há backend. */
@@ -13,6 +14,7 @@ export function AccountScreens({ onExit }) {
   const { me, isLoading } = useAccount()
   const { signOut } = useAuthActions()
   const [editing, setEditing] = useState(false)
+  const [friends, setFriends] = useState(false)
   const deleteAccount = useMutation(api.users.deleteAccount)
 
   if (isLoading) {
@@ -35,11 +37,13 @@ export function AccountScreens({ onExit }) {
     return <OnboardingScreen me={me} onSignOut={handleSignOut} />
   }
   if (editing) return <ProfileEditScreen me={me} onDone={() => setEditing(false)} />
+  if (friends) return <FriendsScreen onBack={() => setFriends(false)} />
   return (
     <ProfileScreen
       me={me}
       onBack={onExit}
       onEdit={() => setEditing(true)}
+      onFriends={() => setFriends(true)}
       onSignOut={handleSignOut}
       onDeleteAccount={handleDeleteAccount}
     />

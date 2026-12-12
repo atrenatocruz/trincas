@@ -4,9 +4,11 @@ import { api } from '../../../convex/_generated/api'
 import { buildInviteLink } from '../../logic/onlineRoute.js'
 import { BackButton } from '../../components/BackButton.jsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.jsx'
+import { PeopleSearch, PersonRow, RowButton } from '../../components/People.jsx'
 import { Avatar } from '../../account/Avatar.jsx'
 import { LiveGames, SectionTitle } from '../home/LiveGames.jsx'
 import { useMyLiveGames } from '../home/liveGamesData.js'
+import { Invites } from '../home/Invites.jsx'
 
 const PRIMARY = 'btn-primary'
 function errorText(err) {
@@ -143,6 +145,7 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit, onTutorial }) 
       <h1 className="mt-6 font-display text-3xl font-bold text-paper">Jogar online</h1>
 
       <div className="mt-6 space-y-6">
+        <Invites onOpen={resume} />
         <LiveGames title="Os meus jogos" onOpen={resume} />
 
         <section>
@@ -304,18 +307,13 @@ function WaitingRoom({ identity, roomState, onExit }) {
         <button
           type="button"
           onClick={share}
-          className={`mt-5 inline-flex items-center gap-2 rounded-full px-6 py-3 font-display text-lg font-semibold transition-transform active:scale-[0.98] ${
-            enough ? 'bg-paper/15 text-paper active:bg-paper/25' : 'bg-gold-light text-felt-dark shadow-card'
-          }`}
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-paper/15 px-5 py-2.5 font-display font-semibold text-paper active:bg-paper/25"
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {copied ? 'Link copiado!' : 'Convidar amigos'}
+          {copied ? 'Link copiado!' : 'Enviar link'}
         </button>
-        {!enough && (
-          <p className="mt-2 font-body text-sm text-paper/60">Envia o link a quem quiseres que jogue.</p>
-        )}
       </header>
 
       <section className="mt-8 rounded-card bg-paper p-5 shadow-stack">
@@ -348,6 +346,8 @@ function WaitingRoom({ identity, roomState, onExit }) {
           )}
         </ul>
       </section>
+
+      {players.length < 6 && <InviteSection code={identity.roomCode} token={identity.token} />}
 
       <div className="mt-auto pt-8">
         {isHost ? (
@@ -406,6 +406,65 @@ function WaitingRoom({ identity, roomState, onExit }) {
         />
       )}
     </div>
+  )
+}
+
+/** Convidar para a sala: os meus amigos e, por pesquisa, qualquer pessoa. */
+function InviteSection({ code, token }) {
+  const friends = useQuery(api.friends.myFriends, {})
+  const state = useQuery(api.friends.roomInviteState, { code })
+  const invite = useMutation(api.friends.inviteToRoom)
+  const [searching, setSearching] = useState(false)
+  const [error, setError] = useState('')
+
+  const actionFor = (person) => {
+    if (state?.seated.includes(person._id)) return <RowButton variant="done">Na sala</RowButton>
+    if (state?.invited.includes(person._id)) return <RowButton variant="done">Convidado ✓</RowButton>
+    return (
+      <RowButton
+        onClick={() => {
+          setError('')
+          invite({ code, token, userId: person._id }).catch((err) => setError(errorText(err)))
+        }}
+      >
+        Convidar
+      </RowButton>
+    )
+  }
+  const available = (friends?.friends ?? []).filter((f) => !state?.seated.includes(f._id))
+
+  return (
+    <section className="mt-4 rounded-card bg-paper px-4 pb-4 pt-3 shadow-stack">
+      <h2 className="font-display text-lg font-bold text-ink">Convidar</h2>
+      {friends && available.length > 0 && (
+        <ul className="mt-1 divide-y divide-ink/10">
+          {available.map((person) => (
+            <PersonRow key={person._id} person={person} action={actionFor(person)} />
+          ))}
+        </ul>
+      )}
+      {friends && friends.friends.length === 0 && (
+        <p className="mt-1 font-body text-sm text-ink-soft">Ainda não tens amigos. Procura alguém pelo nome.</p>
+      )}
+      {searching || (friends && friends.friends.length === 0) ? (
+        <div className="mt-3">
+          <PeopleSearch renderAction={actionFor} autoFocus={searching} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setSearching(true)}
+          className="mt-2 w-full rounded-full border-2 border-ink/15 py-2.5 font-display font-semibold text-ink active:bg-ink/5"
+        >
+          Procurar outra pessoa
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 font-body text-sm font-medium text-garnet">
+          {error}
+        </p>
+      )}
+    </section>
   )
 }
 

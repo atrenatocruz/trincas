@@ -2,6 +2,7 @@ import { getAuthUserId } from '@convex-dev/auth/server'
 import { ConvexError, v } from 'convex/values'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
+import { clearSocial } from './friends'
 
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -20,7 +21,7 @@ export async function publicProfile(ctx: QueryCtx, user: Doc<'users'>) {
   }
 }
 
-async function requireUserId(ctx: QueryCtx) {
+export async function requireUserId(ctx: QueryCtx) {
   const userId = await getAuthUserId(ctx)
   if (userId === null) throw new ConvexError('Sessão não iniciada.')
   return userId
@@ -158,6 +159,9 @@ export const deleteAccount = mutation({
       .withIndex('by_user', (q) => q.eq('userId', userId))
       .collect()
     for (const seat of seats) await ctx.db.patch(seat._id, { userId: undefined })
+
+    // Amigos e convites.
+    await clearSocial(ctx, userId)
 
     for (const t of await ctx.db
       .query('pushTokens')

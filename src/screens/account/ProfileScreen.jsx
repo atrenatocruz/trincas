@@ -56,7 +56,45 @@ function HistoryItem({ entry }) {
   )
 }
 
-export function ProfileScreen({ me, onBack, onEdit, onSignOut, onDeleteAccount }) {
+/** Resumo dos amigos no perfil: fotos, quantos são e pedidos por responder. Abre o ecrã de amigos. */
+function FriendsSummary({ onOpen }) {
+  const data = useQuery(api.friends.myFriends, {})
+  const friends = data?.friends ?? []
+  const pending = data?.incoming.length ?? 0
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="mt-6 flex w-full items-center gap-3 rounded-card bg-paper/[0.07] px-4 py-3.5 text-left ring-1 ring-paper/10 transition-colors active:bg-paper/15"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 font-display text-lg font-bold text-paper">
+          Amigos
+          {data && <span className="font-body text-sm font-medium text-paper/60">{friends.length}</span>}
+          {pending > 0 && (
+            <span className="rounded-full bg-[#FF5A5F] px-2 py-0.5 font-body text-xs font-bold text-paper">
+              {pending} {pending === 1 ? 'pedido' : 'pedidos'}
+            </span>
+          )}
+        </span>
+        {friends.length > 0 ? (
+          <span className="mt-2 flex -space-x-2">
+            {friends.slice(0, 7).map((f) => (
+              <Avatar key={f._id} name={f.name} imageUrl={f.imageUrl} size="sm" className="ring-2 ring-felt" />
+            ))}
+          </span>
+        ) : (
+          <span className="mt-0.5 block font-body text-sm text-paper/60">Adiciona amigos para os convidares.</span>
+        )}
+      </span>
+      <span aria-hidden="true" className="text-2xl text-paper/40">
+        ›
+      </span>
+    </button>
+  )
+}
+
+export function ProfileScreen({ me, onBack, onEdit, onFriends, onSignOut, onDeleteAccount }) {
   const stats = useQuery(api.games.profileStats, {})
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -73,6 +111,8 @@ export function ProfileScreen({ me, onBack, onEdit, onSignOut, onDeleteAccount }
         <h1 className="mt-3 font-display text-2xl font-bold text-paper">{me.name}</h1>
         <p className="font-body text-paper/70">@{me.username}</p>
       </header>
+
+      <FriendsSummary onOpen={onFriends} />
 
       {stats === undefined ? (
         <p className="mt-8 text-center font-body text-paper/70">A carregar…</p>

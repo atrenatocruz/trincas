@@ -5,7 +5,7 @@
 import http2 from 'node:http2'
 import { SignJWT, importPKCS8 } from 'jose'
 import { v } from 'convex/values'
-import { internalAction } from './_generated/server'
+import { internalAction, type ActionCtx } from './_generated/server'
 import { internal } from './_generated/api'
 import { turnMessage } from './lib/turnMessage'
 
@@ -36,8 +36,8 @@ function send(
       'apns-topic': process.env.APNS_TOPIC ?? 'com.atrenatocruz.trincas',
       'apns-push-type': 'alert',
       'apns-priority': '10',
-      // A notificação nova desta sala substitui a anterior, em vez de acumular.
-      'apns-collapse-id': `turn-${roomCode}`,
+      // Uma notificação nova com o mesmo id substitui a anterior, em vez de acumular.
+      'apns-collapse-id': collapseId,
     })
     let body = ''
     req.setEncoding('utf8')
@@ -59,6 +59,24 @@ function send(
   })
 }
 
+/** Envia para todos os tokens; apaga os que a Apple diz que já não servem. */
+async function deliver(ctx: ActionCtx, tokens: string[], payload: object, collapseId: string) {
+  const jwt = await apnsJwt()
+  const client = http2.connect(`https://${process.env.APNS_HOST ?? 'api.push.apple.com'}`)
+  try {
+    for (const token of tokens) {
+      const { status, reason } = await send(client, jwt, token, payload, collapseId)
+      if (status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') {
+        await ctx.runMutation(internal.push.removePushToken, { token })
+      } else if (status !== 200) {
+        console.warn('APNs falhou', status, reason)
+      }
+    }
+  } finally {
+    client.close()
+  }
+}
+
 export const sendTurn = internalAction({
   args: {
     playerId: v.id('players'),
@@ -78,20 +96,7 @@ export const sendTurn = internalAction({
       },
       roomCode: target.roomCode,
     }
-    const jwt = await apnsJwt()
-    const client = http2.connect(`https://${process.env.APNS_HOST ?? 'api.push.apple.com'}`)
-    try {
-      for (const token of target.tokens) {
-        const { status, reason } = await send(client, jwt, token, payload, target.roomCode)
-        if (status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') {
-          await ctx.runMutation(internal.push.removePushToken, { token })
-        } else if (status !== 200) {
-          console.warn('APNs falhou', status, reason)
-        }
-      }
-    } finally {
-      client.close()
-    }
+    await deliver(ctx, target.tokens, payload, `turn-${target.roomCode}`)
     if (args.reminderFor === undefined) {
       await ctx.scheduler.runAfter(REMINDER_MS, internal.pushSend.sendTurn, {
         playerId: args.playerId,
@@ -99,5 +104,24 @@ export const sendTurn = internalAction({
         reminderFor: target.stamp,
       })
     }
+  },
+})
+
+/** "X convidou-te para jogar" — abre a sala ao tocar. */
+export const sendInvite = internalAction({
+  args: { inviteId: v.id('roomInvites') },
+  handler: async (ctx, { inviteId }) => {
+    if (!process.env.APNS_KEY || !process.env.APNS_KEY_ID || !process.env.APNS_TEAM_ID) return
+    const target = await ctx.runQuery(internal.friends.inviteTarget, { inviteId })
+    if (!target || target.tokens.length === 0) return
+    const payload = {
+      aps: {
+        alert: { title: 'Convite para jogar 🃏', body: `${target.fromName} convidou-te para um jogo de Trincas.` },
+        sound: 'default',
+        'thread-id': target.roomCode,
+      },
+      roomCode: target.roomCode,
+    }
+    await deliver(ctx, target.tokens, payload, `invite-${target.roomCode}`)
   },
 })

@@ -26,7 +26,28 @@ export default defineSchema({
     prefs: v.optional(v.object({ fourColorDeck: v.optional(v.boolean()), largeText: v.optional(v.boolean()) })),
   })
     .index('email', ['email'])
-    .index('by_username', ['username']),
+    .index('by_username', ['username'])
+    .searchIndex('search_name', { searchField: 'name' }),
+
+  // Amizades: pedido de `fromId` para `toId`; ficam amigos quando o outro aceita.
+  friendships: defineTable({
+    fromId: v.id('users'),
+    toId: v.id('users'),
+    status: v.union(v.literal('pending'), v.literal('accepted')),
+  })
+    .index('by_from', ['fromId', 'status'])
+    .index('by_to', ['toId', 'status'])
+    .index('by_pair', ['fromId', 'toId']),
+
+  // Convites para uma sala em espera, de um jogador para outra conta.
+  roomInvites: defineTable({
+    roomId: v.id('rooms'),
+    fromUserId: v.id('users'),
+    toUserId: v.id('users'),
+  })
+    .index('by_to', ['toUserId'])
+    .index('by_room_to', ['roomId', 'toUserId'])
+    .index('by_from', ['fromUserId']),
 
   // Jogo local (cartas físicas) terminado, guardado pelo dono da sessão.
   games: defineTable({
