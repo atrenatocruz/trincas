@@ -270,6 +270,29 @@
   box-shadow: inset 0 0 0 2px rgb(220 184 119 / 0.5);
 }
 
+/* A minha vez: aro de luz dourada à volta da minha área. */
+.my-area {
+  transition: box-shadow 300ms ease-out;
+}
+.my-area.my-turn {
+  box-shadow:
+    0 0 0 2px #dcb877,
+    0 0 22px 2px rgb(220 184 119 / 0.45);
+  animation: my-turn-glow 2.4s ease-in-out infinite;
+}
+@keyframes my-turn-glow {
+  50% {
+    box-shadow:
+      0 0 0 2px #e9cd95,
+      0 0 34px 6px rgb(220 184 119 / 0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-area.my-turn {
+    animation: none;
+  }
+}
+
 /* Reação rápida (emoji) junto ao nome de um jogador. */
 @keyframes reaction-pop {
   0% {

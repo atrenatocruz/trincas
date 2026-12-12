@@ -17,6 +17,7 @@ import { useSound, useSoundOnChange } from './game/sounds.js'
 import { holdCard, releaseHold, useCardFlights } from './game/cardFlights.jsx'
 import { HeldCard, usePileDrag } from './game/pileDrag.jsx'
 import { TurnBanner } from './game/TurnBanner.jsx'
+import { toggleFourColor, useFourColor } from '../../components/deckColors.js'
 import { Emoji } from './game/Emoji.jsx'
 import { cardName } from './game/cards.js'
 
@@ -74,6 +75,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
     onDrop: (kind) => pileRules.current.onDrop(kind),
   })
   const [pickerOpen, setPickerOpen] = useState(false)
+  const fourColor = useFourColor()
 
   const [selectedIds, setSelectedIds] = useState([])
   const [opening, setOpening] = useState(false)
@@ -478,6 +480,8 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
         )}
       </main>
 
+      {/* A minha área: na minha vez, um aro dourado à volta. */}
+      <div className={`my-area mx-2 mt-2 rounded-3xl pb-1 ${isMyTurn ? 'my-turn' : ''}`}>
       {/* Baralho, descarte e indicação */}
       <div className="flex items-center gap-3 px-4 pt-3">
         {!tableEmpty && piles('w-20')}
@@ -545,7 +549,37 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
           A tua mão · {myHand.length}
         </p>
         <div className="flex items-center gap-1 font-body text-xs font-semibold text-paper/60">
-          Ordenar:
+          <button
+            type="button"
+            onClick={toggleFourColor}
+            aria-pressed={fourColor}
+            aria-label={fourColor ? 'Baralho clássico (2 cores)' : 'Baralho de 4 cores'}
+            className={`mr-1 flex h-8 w-8 items-center justify-center rounded-full ${
+              fourColor ? 'bg-paper/25' : 'bg-paper/10'
+            }`}
+          >
+            <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+              {(fourColor
+                ? ['#F3ECDD', '#E05C68', '#4FB06E', '#5B93E0']
+                : ['#F3ECDD', '#E05C68', '#F3ECDD', '#E05C68']
+              ).map((color, i) => (
+                <circle key={i} cx={i % 2 ? 11.5 : 4.5} cy={i < 2 ? 4.5 : 11.5} r="3.2" fill={color} />
+              ))}
+            </svg>
+          </button>
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-label="Ordenar"
+            role="img"
+          >
+            <path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5" />
+          </svg>
           {[
             ['suit', 'Naipe'],
             ['rank', 'Valor'],
@@ -655,6 +689,8 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
             </button>
           </>
         )}
+      </div>
+
       </div>
 
       {cardFlights}

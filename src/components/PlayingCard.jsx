@@ -1,4 +1,5 @@
 import { Shape } from './CardShape.jsx'
+import { useFourColor } from './deckColors.js'
 
 // Cartas desenhadas em vetor, no estilo da app: papel creme, números em Fraunces,
 // granada (copas/ouros) e tinta (espadas/paus), detalhes a dourado.
@@ -7,10 +8,12 @@ const EDGE = '#E2D5B8'
 const GOLD = '#C08A3E'
 const FELT = '#2F4A3C'
 const COLOR = { spades: '#2A2018', clubs: '#2A2018', hearts: '#8C2F39', diamonds: '#8C2F39' }
+// Baralho de 4 cores: cada naipe com a sua cor.
+const COLOR_4 = { spades: '#2A2018', clubs: '#2E7A45', hearts: '#8C2F39', diamonds: '#2659A6' }
 
 const FACES = ['J', 'Q', 'K']
 
-function CardFace({ card }) {
+function CardFace({ card, fourColor }) {
   if (card.rank === 'JOKER') {
     return (
       <>
@@ -32,7 +35,7 @@ function CardFace({ card }) {
     )
   }
 
-  const fill = COLOR[card.suit]
+  const fill = (fourColor ? COLOR_4 : COLOR)[card.suit]
   return (
     <>
       <text
@@ -115,6 +118,7 @@ function CardBack() {
 }
 
 export function PlayingCard({ card, faceDown = false, className = 'w-20', ...rest }) {
+  const fourColor = useFourColor()
   if (!faceDown && !card) return null
   return (
     <svg
@@ -129,7 +133,7 @@ export function PlayingCard({ card, faceDown = false, className = 'w-20', ...res
       ) : (
         <>
           <rect x="1" y="1" width="98" height="138" rx="9" fill={PAPER} stroke={EDGE} strokeWidth="1.5" />
-          <CardFace card={card} />
+          <CardFace card={card} fourColor={fourColor} />
         </>
       )}
     </svg>
