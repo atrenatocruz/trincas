@@ -23,7 +23,9 @@ test('pedido de amizade: aceitar faz amigos dos dois lados; recusar apaga', asyn
   expect((await ana.as.query(api.friends.searchPeople, { text: 'rui' }))[0].relation).toBe('outgoing')
 
   await rui.as.mutation(api.friends.respondFriend, { userId: ana.id, accept: true })
-  expect((await ana.as.query(api.friends.myFriends, {})).friends.map((u: any) => u.name)).toEqual(['Rui Silva'])
+  expect((await ana.as.query(api.friends.myFriends, {})).friends.map((u: any) => u.name)).toEqual([
+    'Rui Silva',
+  ])
   expect((await rui.as.query(api.friends.myFriends, {})).friends.map((u: any) => u.name)).toEqual(['Ana'])
 
   await eva.as.mutation(api.friends.requestFriend, { userId: ana.id })
@@ -74,4 +76,43 @@ test('só quem está na sala convida; cancelar a sala apaga os convites', async 
   await t.mutation(api.rooms.cancelRoom, { code: room.roomCode, token: room.token })
   expect(await rui.as.query(api.friends.myInvites, {})).toEqual([])
   expect(await t.run((ctx: any) => ctx.db.query('roomInvites').collect())).toEqual([])
+})
+
+test('bloquear: deixam de ser amigos, não se encontram, não se convidam; desbloquear', async () => {
+  const t = convexTest(schema, modules)
+  const ana = await person(t, 'Ana', 'ana')
+  const rui = await person(t, 'Rui', 'rui')
+  await ana.as.mutation(api.friends.requestFriend, { userId: rui.id })
+  await rui.as.mutation(api.friends.respondFriend, { userId: ana.id, accept: true })
+  const room = await rui.as.mutation(api.rooms.createRoom, {})
+  await rui.as.mutation(api.friends.inviteToRoom, { code: room.roomCode, token: room.token, userId: ana.id })
+
+  await ana.as.mutation(api.friends.blockUser, { userId: rui.id })
+  expect((await ana.as.query(api.friends.myFriends, {})).friends).toEqual([])
+  expect(await ana.as.query(api.friends.myInvites, {})).toEqual([])
+  expect(await rui.as.query(api.friends.searchPeople, { text: 'ana' })).toEqual([])
+  await expect(rui.as.mutation(api.friends.requestFriend, { userId: ana.id })).rejects.toThrow()
+  await expect(
+    rui.as.mutation(api.friends.inviteToRoom, { code: room.roomCode, token: room.token, userId: ana.id }),
+  ).rejects.toThrow()
+  expect((await ana.as.query(api.friends.myBlocked, {})).map((u: any) => u.name)).toEqual(['Rui'])
+
+  await ana.as.mutation(api.friends.unblockUser, { userId: rui.id })
+  expect(await rui.as.query(api.friends.searchPeople, { text: 'ana' })).toHaveLength(1)
+})
+
+test('denunciar guarda a denúncia com motivo válido', async () => {
+  const t = convexTest(schema, modules)
+  const ana = await person(t, 'Ana', 'ana')
+  const rui = await person(t, 'Rui', 'rui')
+  await expect(ana.as.mutation(api.friends.reportUser, { userId: rui.id, reason: 'x' })).rejects.toThrow()
+  await ana.as.mutation(api.friends.reportUser, {
+    userId: rui.id,
+    reason: 'Comportamento abusivo',
+    details: ' insultos ',
+  })
+  const reports = await t.run((ctx: any) => ctx.db.query('reports').collect())
+  expect(reports).toMatchObject([
+    { reporterId: ana.id, reportedId: rui.id, reason: 'Comportamento abusivo', details: 'insultos' },
+  ])
 })

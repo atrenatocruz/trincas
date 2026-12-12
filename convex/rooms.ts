@@ -235,6 +235,7 @@ export const getRoomState = query({
             handCount: p.hand.length,
             hasOpened: p.hasOpened ?? false,
             total: (p.scores ?? []).reduce((a, b) => a + b, 0),
+            userId: p.userId ?? null,
             imageUrl: user?.imageId ? await ctx.storage.getUrl(user.imageId) : null,
             reaction: p.reaction ?? null,
           }

@@ -20,6 +20,7 @@ import { TurnBanner } from './game/TurnBanner.jsx'
 import { toggleFourColor, useFourColor } from '../../components/deckColors.js'
 import { toggleLargeText, useLargeText } from '../../components/largeText.js'
 import { Emoji } from './game/Emoji.jsx'
+import { PersonSheet } from '../../components/PersonSheet.jsx'
 import { cardName } from './game/cards.js'
 
 const SCREEN_HEIGHT = 'h-[calc(100svh-env(safe-area-inset-top)-env(safe-area-inset-bottom))]'
@@ -76,6 +77,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
     onDrop: (kind) => pileRules.current.onDrop(kind),
   })
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [personSheet, setPersonSheet] = useState(null)
   const fourColor = useFourColor()
   const largeText = useLargeText()
 
@@ -399,9 +401,12 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
           {others.map((p) => {
             const theirTurn = p.id === currentPlayerId
             return (
-              <div
+              <button
+                type="button"
                 key={p.id}
                 data-player-chip={p.id}
+                onClick={() => me.userId && p.userId && p.userId !== me.userId && setPersonSheet(p)}
+                aria-label={`${p.name}, ${p.handCount} cartas`}
                 className={`flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 ${
                   theirTurn ? 'bg-gold-light text-felt-dark' : 'bg-paper/10 text-paper'
                 }`}
@@ -422,7 +427,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
                     <Emoji emoji={reactions[p.id].emoji} size={22} />
                   </span>
                 )}
-              </div>
+              </button>
             )
           })}
         </div>
@@ -711,6 +716,7 @@ export function OnlineGameScreen({ roomCode, token, myPlayerId, isHost, onExit, 
       {pileDrag.layer}
       <HeldCard held={heldCard} />
 
+      {personSheet && <PersonSheet person={personSheet} onClose={() => setPersonSheet(null)} />}
       {bursts.map((b) => (
         <div
           key={b.id}

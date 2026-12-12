@@ -33,6 +33,7 @@ test('createRoom creates a room with the host as seat 0', async () => {
       handCount: 0,
       hasOpened: false,
       total: 0,
+      userId: expect.anything(),
       imageUrl: null,
       reaction: null,
     },

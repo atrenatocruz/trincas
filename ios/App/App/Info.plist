@@ -6,6 +6,12 @@
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Para tirares uma foto para o teu perfil.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Para escolheres uma foto para o teu perfil.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Para abrires o Trincas com o Face ID.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>CFBundleDisplayName</key>

@@ -5,6 +5,8 @@ import { buildInviteLink } from '../../logic/onlineRoute.js'
 import { BackButton } from '../../components/BackButton.jsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.jsx'
 import { PeopleSearch, PersonRow, RowButton } from '../../components/People.jsx'
+import { MoreButton, PersonSheet } from '../../components/PersonSheet.jsx'
+import { useAccount } from '../../account/useAccount.js'
 import { Avatar } from '../../account/Avatar.jsx'
 import { LiveGames, SectionTitle } from '../home/LiveGames.jsx'
 import { useMyLiveGames } from '../home/liveGamesData.js'
@@ -235,6 +237,8 @@ function InviteView({ code, busy, error, onJoin, onExit }) {
 
 /** Sala de espera: convidar, lista de jogadores, começar. */
 function WaitingRoom({ identity, roomState, onExit }) {
+  const { me } = useAccount()
+  const [sheet, setSheet] = useState(null)
   const startGame = useMutation(api.game.startGame)
   const cancelRoom = useMutation(api.rooms.cancelRoom)
   const [error, setError] = useState('')
@@ -336,6 +340,9 @@ function WaitingRoom({ identity, roomState, onExit }) {
                   anfitrião
                 </span>
               )}
+              {p.userId && me && p.userId !== me._id && (
+                <MoreButton label={`Opções de ${p.name}`} onClick={() => setSheet(p)} />
+              )}
             </li>
           ))}
           {!enough && (
@@ -381,6 +388,7 @@ function WaitingRoom({ identity, roomState, onExit }) {
         )}
       </div>
 
+      {sheet && <PersonSheet person={sheet} onClose={() => setSheet(null)} />}
       {confirmCancel && (
         <ConfirmDialog
           title="Cancelar sala?"

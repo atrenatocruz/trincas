@@ -6,6 +6,7 @@ import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { PillButton } from '../../components/PillButton.jsx'
 import { Avatar } from '../../account/Avatar.jsx'
+import { appLockPref, useBiometryAvailable, verifyFaceId } from '../../account/appLock.jsx'
 
 function formatNumber(value, digits = 0) {
   if (value === null || value === undefined) return '—'
@@ -56,6 +57,38 @@ function HistoryItem({ entry }) {
   )
 }
 
+/** "Abrir com Face ID": só aparece num iPhone com Face ID. Para ligar, pede o Face ID uma vez. */
+function FaceIdToggle() {
+  const available = useBiometryAvailable()
+  const on = appLockPref.use()
+  if (!available) return null
+  return (
+    <label className="mt-3 flex w-full items-center gap-3 rounded-card bg-paper/[0.07] px-4 py-3.5 ring-1 ring-paper/10">
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-lg font-bold text-paper">Abrir com Face ID</span>
+        <span className="block font-body text-sm text-paper/60">
+          Pede o Face ID sempre que abres o Trincas.
+        </span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={async (e) => {
+          const next = e.target.checked
+          if (next && !(await verifyFaceId('Ligar o Face ID no Trincas'))) return
+          appLockPref.choose(next)
+        }}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className="relative h-8 w-[3.25rem] shrink-0 rounded-full bg-paper/20 transition-colors after:absolute after:left-1 after:top-1 after:h-6 after:w-6 after:rounded-full after:bg-paper after:shadow after:transition-transform peer-checked:bg-[#34C759] peer-checked:after:translate-x-5"
+      />
+    </label>
+  )
+}
+
 /** Resumo dos amigos no perfil: fotos, quantos são e pedidos por responder. Abre o ecrã de amigos. */
 function FriendsSummary({ onOpen }) {
   const data = useQuery(api.friends.myFriends, {})
@@ -80,11 +113,19 @@ function FriendsSummary({ onOpen }) {
         {friends.length > 0 ? (
           <span className="mt-2 flex -space-x-2">
             {friends.slice(0, 7).map((f) => (
-              <Avatar key={f._id} name={f.name} imageUrl={f.imageUrl} size="sm" className="ring-2 ring-felt" />
+              <Avatar
+                key={f._id}
+                name={f.name}
+                imageUrl={f.imageUrl}
+                size="sm"
+                className="ring-2 ring-felt"
+              />
             ))}
           </span>
         ) : (
-          <span className="mt-0.5 block font-body text-sm text-paper/60">Adiciona amigos para os convidares.</span>
+          <span className="mt-0.5 block font-body text-sm text-paper/60">
+            Adiciona amigos para os convidares.
+          </span>
         )}
       </span>
       <span aria-hidden="true" className="text-2xl text-paper/40">
@@ -113,6 +154,7 @@ export function ProfileScreen({ me, onBack, onEdit, onFriends, onSignOut, onDele
       </header>
 
       <FriendsSummary onOpen={onFriends} />
+      <FaceIdToggle />
 
       {stats === undefined ? (
         <p className="mt-8 text-center font-body text-paper/70">A carregar…</p>

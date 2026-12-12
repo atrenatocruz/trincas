@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { BackButton } from '../../components/BackButton.jsx'
-import { ConfirmDialog } from '../../components/ConfirmDialog.jsx'
+import { MoreButton, PersonSheet } from '../../components/PersonSheet.jsx'
 import { PeopleSearch, PersonRow, RowButton } from '../../components/People.jsx'
 
 /** Amigos: procurar e adicionar, pedidos recebidos e a lista de amigos. */
@@ -10,14 +10,17 @@ export function FriendsScreen({ onBack }) {
   const data = useQuery(api.friends.myFriends, {})
   const requestFriend = useMutation(api.friends.requestFriend)
   const respondFriend = useMutation(api.friends.respondFriend)
-  const removeFriend = useMutation(api.friends.removeFriend)
-  const [removing, setRemoving] = useState(null)
+  const unblockUser = useMutation(api.friends.unblockUser)
+  const blocked = useQuery(api.friends.myBlocked, {})
+  const [sheet, setSheet] = useState(null)
 
   const actionFor = (person) => {
     if (person.relation === 'friend') return <RowButton variant="done">Amigos ✓</RowButton>
     if (person.relation === 'outgoing') return <RowButton variant="done">Pedido enviado</RowButton>
     if (person.relation === 'incoming')
-      return <RowButton onClick={() => respondFriend({ userId: person._id, accept: true })}>Aceitar</RowButton>
+      return (
+        <RowButton onClick={() => respondFriend({ userId: person._id, accept: true })}>Aceitar</RowButton>
+      )
     return <RowButton onClick={() => requestFriend({ userId: person._id })}>Adicionar</RowButton>
   }
 
@@ -41,10 +44,19 @@ export function FriendsScreen({ onBack }) {
                 person={person}
                 action={
                   <span className="flex items-center gap-1">
-                    <RowButton variant="quiet" onClick={() => respondFriend({ userId: person._id, accept: false })}>
+                    <RowButton
+                      variant="quiet"
+                      onClick={() => respondFriend({ userId: person._id, accept: false })}
+                    >
                       Recusar
                     </RowButton>
-                    <RowButton onClick={() => respondFriend({ userId: person._id, accept: true })}>Aceitar</RowButton>
+                    <RowButton onClick={() => respondFriend({ userId: person._id, accept: true })}>
+                      Aceitar
+                    </RowButton>
+                    <MoreButton
+                      label={`Opções de ${person.name}`}
+                      onClick={() => setSheet({ ...person, userId: person._id, isFriend: false })}
+                    />
                   </span>
                 }
               />
@@ -71,13 +83,11 @@ export function FriendsScreen({ onBack }) {
                 dark
                 person={person}
                 action={
-                  <button
-                    type="button"
-                    onClick={() => setRemoving(person)}
-                    className="shrink-0 px-2 py-2 font-body text-sm font-medium text-paper/50 active:text-paper"
-                  >
-                    Remover
-                  </button>
+                  <MoreButton
+                    dark
+                    label={`Opções de ${person.name}`}
+                    onClick={() => setSheet({ ...person, userId: person._id, isFriend: true })}
+                  />
                 }
               />
             ))}
@@ -85,20 +95,33 @@ export function FriendsScreen({ onBack }) {
         )}
       </section>
 
-      {removing && (
-        <ConfirmDialog
-          title={`Remover ${removing.name}?`}
-          message="Deixam de ser amigos. Podes voltar a pedir amizade mais tarde."
-          confirmLabel="Remover"
-          cancelLabel="Voltar"
-          onCancel={() => setRemoving(null)}
-          onConfirm={async () => {
-            const id = removing._id
-            setRemoving(null)
-            await removeFriend({ userId: id })
-          }}
-        />
+      {blocked?.length > 0 && (
+        <section className="mt-8">
+          <h2 className="px-1 font-display text-sm font-semibold uppercase tracking-[0.2em] text-paper/50">
+            Bloqueados
+          </h2>
+          <ul className="mt-2 divide-y divide-paper/10 rounded-card bg-paper/[0.05] px-4 ring-1 ring-paper/10">
+            {blocked.map((person) => (
+              <PersonRow
+                key={person._id}
+                dark
+                person={person}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => unblockUser({ userId: person._id })}
+                    className="shrink-0 px-2 py-2 font-body text-sm font-medium text-paper/60 active:text-paper"
+                  >
+                    Desbloquear
+                  </button>
+                }
+              />
+            ))}
+          </ul>
+        </section>
       )}
+
+      {sheet && <PersonSheet person={sheet} isFriend={sheet.isFriend} onClose={() => setSheet(null)} />}
     </div>
   )
 }

@@ -20,6 +20,20 @@ async function pairRow(ctx: QueryCtx, a: Id<'users'>, b: Id<'users'>) {
   )
 }
 
+/** Verdadeiro se uma das contas bloqueou a outra. */
+export async function isBlocked(ctx: QueryCtx, a: Id<'users'>, b: Id<'users'>) {
+  const ab = await ctx.db
+    .query('blocks')
+    .withIndex('by_blocker', (q) => q.eq('blockerId', a).eq('blockedId', b))
+    .unique()
+  if (ab) return true
+  const ba = await ctx.db
+    .query('blocks')
+    .withIndex('by_blocker', (q) => q.eq('blockerId', b).eq('blockedId', a))
+    .unique()
+  return ba !== null
+}
+
 function relationOf(row: Doc<'friendships'> | null, me: Id<'users'>): Relation {
   if (!row) return 'none'
   if (row.status === 'accepted') return 'friend'
@@ -47,6 +61,7 @@ export const searchPeople = query({
     for (const user of [...byUsername, ...byName]) {
       if (user._id === me || !user.username || seen.has(user._id)) continue
       seen.add(user._id)
+      if (await isBlocked(ctx, me, user._id)) continue
       people.push({
         ...(await publicProfile(ctx, user)),
         relation: relationOf(await pairRow(ctx, me, user._id), me),
@@ -97,6 +112,7 @@ export const requestFriend = mutation({
     const me = await requireUserId(ctx)
     if (userId === me) throw new ConvexError('Não te podes adicionar a ti próprio.')
     if (!(await ctx.db.get(userId))) throw new ConvexError('Conta não encontrada.')
+    if (await isBlocked(ctx, me, userId)) throw new ConvexError('Não é possível adicionar esta conta.')
     const row = await pairRow(ctx, me, userId)
     if (!row) await ctx.db.insert('friendships', { fromId: me, toId: userId, status: 'pending' })
     else if (row.status === 'pending' && row.toId === me) await ctx.db.patch(row._id, { status: 'accepted' })
@@ -128,6 +144,86 @@ export const removeFriend = mutation({
   },
 })
 
+/** Bloquear: deixam de ser amigos, saem os pedidos e convites entre os dois, e não se encontram mais. */
+export const blockUser = mutation({
+  args: { userId: v.id('users') },
+  handler: async (ctx, { userId }) => {
+    const me = await requireUserId(ctx)
+    if (userId === me) throw new ConvexError('Não te podes bloquear a ti próprio.')
+    const existing = await ctx.db
+      .query('blocks')
+      .withIndex('by_blocker', (q) => q.eq('blockerId', me).eq('blockedId', userId))
+      .unique()
+    if (!existing) await ctx.db.insert('blocks', { blockerId: me, blockedId: userId })
+    const row = await pairRow(ctx, me, userId)
+    if (row) await ctx.db.delete(row._id)
+    for (const [from, to] of [
+      [me, userId],
+      [userId, me],
+    ]) {
+      const invites = await ctx.db
+        .query('roomInvites')
+        .withIndex('by_from', (q) => q.eq('fromUserId', from))
+        .collect()
+      for (const invite of invites) if (invite.toUserId === to) await ctx.db.delete(invite._id)
+    }
+  },
+})
+
+export const unblockUser = mutation({
+  args: { userId: v.id('users') },
+  handler: async (ctx, { userId }) => {
+    const me = await requireUserId(ctx)
+    const row = await ctx.db
+      .query('blocks')
+      .withIndex('by_blocker', (q) => q.eq('blockerId', me).eq('blockedId', userId))
+      .unique()
+    if (row) await ctx.db.delete(row._id)
+  },
+})
+
+/** Contas que bloqueei (para as poder desbloquear). */
+export const myBlocked = query({
+  args: {},
+  handler: async (ctx) => {
+    const me = await requireUserId(ctx)
+    const rows = await ctx.db
+      .query('blocks')
+      .withIndex('by_blocker', (q) => q.eq('blockerId', me))
+      .collect()
+    const people = []
+    for (const row of rows) {
+      const user = await ctx.db.get(row.blockedId)
+      if (user) people.push(await publicProfile(ctx, user))
+    }
+    return people
+  },
+})
+
+export const REPORT_REASONS = [
+  'Nome ou foto ofensivos',
+  'Comportamento abusivo',
+  'Spam ou conta falsa',
+  'Outro',
+]
+
+/** Denunciar uma conta. Fica guardada para revermos (no painel do Convex, tabela `reports`). */
+export const reportUser = mutation({
+  args: { userId: v.id('users'), reason: v.string(), details: v.optional(v.string()) },
+  handler: async (ctx, { userId, reason, details }) => {
+    const me = await requireUserId(ctx)
+    if (userId === me) throw new ConvexError('Não te podes denunciar a ti próprio.')
+    if (!REPORT_REASONS.includes(reason)) throw new ConvexError('Escolhe um motivo.')
+    if (!(await ctx.db.get(userId))) throw new ConvexError('Conta não encontrada.')
+    await ctx.db.insert('reports', {
+      reporterId: me,
+      reportedId: userId,
+      reason,
+      details: details?.trim().slice(0, 500) || undefined,
+    })
+  },
+})
+
 async function lobbyByCode(ctx: QueryCtx, code: string) {
   return await ctx.db
     .query('rooms')
@@ -149,6 +245,7 @@ export const inviteToRoom = mutation({
       .unique()
     if (!seat || seat.roomId !== room._id) throw new ConvexError('Não estás nesta sala.')
     if (!(await ctx.db.get(userId))) throw new ConvexError('Conta não encontrada.')
+    if (await isBlocked(ctx, me, userId)) throw new ConvexError('Não é possível convidar esta conta.')
     const seated = await ctx.db
       .query('players')
       .withIndex('by_room', (q) => q.eq('roomId', room._id))
@@ -159,7 +256,11 @@ export const inviteToRoom = mutation({
       .withIndex('by_room_to', (q) => q.eq('roomId', room._id).eq('toUserId', userId))
       .unique()
     if (existing) return
-    const inviteId = await ctx.db.insert('roomInvites', { roomId: room._id, fromUserId: me, toUserId: userId })
+    const inviteId = await ctx.db.insert('roomInvites', {
+      roomId: room._id,
+      fromUserId: me,
+      toUserId: userId,
+    })
     if (process.env.APNS_KEY) await ctx.scheduler.runAfter(0, internal.pushSend.sendInvite, { inviteId })
   },
 })
@@ -203,6 +304,7 @@ export const myInvites = query({
         .withIndex('by_room', (q) => q.eq('roomId', room._id))
         .collect()
       if (players.some((p) => p.userId === me)) continue
+      if (await isBlocked(ctx, me, invite.fromUserId)) continue
       const from = await ctx.db.get(invite.fromUserId)
       const host = players.find((p) => p._id === room.hostPlayerId)
       invites.push({
@@ -232,7 +334,9 @@ export const dismissInvite = mutation({
 export async function clearRoomInvites(ctx: MutationCtx, roomId: Id<'rooms'>, userId?: Id<'users'>) {
   const rows = await ctx.db
     .query('roomInvites')
-    .withIndex('by_room_to', (q) => (userId ? q.eq('roomId', roomId).eq('toUserId', userId) : q.eq('roomId', roomId)))
+    .withIndex('by_room_to', (q) =>
+      userId ? q.eq('roomId', roomId).eq('toUserId', userId) : q.eq('roomId', roomId),
+    )
     .collect()
   for (const row of rows) await ctx.db.delete(row._id)
 }
@@ -261,6 +365,22 @@ export async function clearSocial(ctx: MutationCtx, userId: Id<'users'>) {
       .collect()),
   ]
   for (const row of invites) await ctx.db.delete(row._id)
+  const blocks = [
+    ...(await ctx.db
+      .query('blocks')
+      .withIndex('by_blocker', (q) => q.eq('blockerId', userId))
+      .collect()),
+    ...(await ctx.db
+      .query('blocks')
+      .withIndex('by_blocked', (q) => q.eq('blockedId', userId))
+      .collect()),
+  ]
+  for (const row of blocks) await ctx.db.delete(row._id)
+  const reports = await ctx.db
+    .query('reports')
+    .withIndex('by_reported', (q) => q.eq('reportedId', userId))
+    .collect()
+  for (const row of reports) await ctx.db.delete(row._id)
 }
 
 /** Para a notificação de convite: tokens de quem foi convidado e o texto. */

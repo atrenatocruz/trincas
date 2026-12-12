@@ -39,6 +39,22 @@ export default defineSchema({
     .index('by_to', ['toId', 'status'])
     .index('by_pair', ['fromId', 'toId']),
 
+  // Bloqueios: `blockerId` não quer ver nem ser contactado por `blockedId` (vale nos dois sentidos).
+  blocks: defineTable({
+    blockerId: v.id('users'),
+    blockedId: v.id('users'),
+  })
+    .index('by_blocker', ['blockerId', 'blockedId'])
+    .index('by_blocked', ['blockedId']),
+
+  // Denúncias de contas (nome, foto ou comportamento), para rever no painel do Convex.
+  reports: defineTable({
+    reporterId: v.id('users'),
+    reportedId: v.id('users'),
+    reason: v.string(),
+    details: v.optional(v.string()),
+  }).index('by_reported', ['reportedId']),
+
   // Convites para uma sala em espera, de um jogador para outra conta.
   roomInvites: defineTable({
     roomId: v.id('rooms'),

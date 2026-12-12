@@ -7,6 +7,7 @@ import './components/largeText.js' // aplica o modo texto maior logo no arranque
 import App from './App.jsx'
 import { AccountProvider } from './account/AccountProvider.jsx'
 import { PushRegistration } from './account/usePushNotifications.js'
+import { AppLock } from './account/appLock.jsx'
 import { registerSW } from 'virtual:pwa-register'
 import { Capacitor } from '@capacitor/core'
 import { StatusBar, Style } from '@capacitor/status-bar'
@@ -33,5 +34,6 @@ createRoot(document.getElementById('root')).render(
     ) : (
       <App />
     )}
+    <AppLock />
   </StrictMode>,
 )
