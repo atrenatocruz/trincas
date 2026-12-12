@@ -7,9 +7,9 @@ import { ConvexError } from 'convex/values'
 export function friendlyError(err, fallback = 'Algo correu mal. Verifica a ligação e tenta outra vez.') {
   if (err instanceof ConvexError) return String(err.data)
   const message = String(err?.message ?? '')
-  if (/InvalidSecret|InvalidAccountId/i.test(message)) return 'Email ou password errados.'
+  if (/InvalidSecret|InvalidAccountId/i.test(message)) return 'Email ou palavra-passe errados. Se é a primeira vez, cria uma conta nova.'
   if (/already exists/i.test(message)) return 'Já existe uma conta com esse email.'
-  if (/Invalid password/i.test(message)) return 'A password tem de ter pelo menos 8 caracteres.'
+  if (/Invalid password/i.test(message)) return 'A palavra-passe tem de ter pelo menos 8 caracteres.'
   if (/TooManyFailedAttempts/i.test(message)) return 'Demasiadas tentativas. Tenta mais tarde.'
   return fallback
 }
