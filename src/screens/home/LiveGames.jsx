@@ -41,7 +41,9 @@ function LiveCard({ game, onOpen }) {
       type="button"
       onClick={() => onOpen(game)}
       className={`relative flex w-full items-center gap-3 rounded-card p-4 text-left shadow-card transition-transform duration-100 active:scale-[0.98] ${
-        mine ? 'bg-garnet ring-2 ring-gold-light' : 'bg-felt-dark ring-1 ring-paper/15'
+        mine
+          ? 'bg-felt-dark ring-2 ring-gold-light shadow-[0_0_24px_-4px_rgb(220_184_119/0.55)]'
+          : 'bg-felt-dark ring-1 ring-paper/15'
       }`}
     >
       <span className="min-w-0 flex-1">
@@ -55,10 +57,12 @@ function LiveCard({ game, onOpen }) {
             />
           </span>
           <span className="font-body text-[11px] font-bold uppercase tracking-[0.18em] text-paper/80">
-            {started ? 'A decorrer' : 'Sala aberta'} · {game.code}
+            {started ? 'A decorrer' : 'Sala aberta'}
           </span>
         </span>
-        <span className="mt-1 block font-display text-lg font-semibold text-paper">{liveStatus(game)}</span>
+        <span className={`mt-1 block font-display text-lg font-semibold ${mine ? 'text-gold-light' : 'text-paper'}`}>
+          {liveStatus(game)}
+        </span>
         <span className="block truncate font-body text-sm text-paper/70">
           {started ? `Ronda ${game.roundIndex + 1} de ${TOTAL_ROUNDS} · ` : ''}
           {game.playerNames.join(', ')}
@@ -119,6 +123,8 @@ function GameStack({ games, onOpen }) {
           const collapsedY = ready ? heights[0] + depth * PEEK - heights[i] : 0
           const y = expanded ? (tops[i] ?? 0) : collapsedY
           const hidden = !expanded && i > 0
+          // Fechada, uma carta de trás mais alta espreitaria por cima da da frente: corta-se esse bocado.
+          const overhang = ready && !expanded ? Math.max(0, heights[i] - heights[0] - depth * PEEK) : 0
           return (
             <div
               key={game.code}
@@ -129,15 +135,19 @@ function GameStack({ games, onOpen }) {
                 zIndex: games.length - i,
                 transform: `translateY(${y}px) scaleX(${expanded ? 1 : 1 - depth * 0.06})`,
                 opacity: expanded || i <= MAX_PEEKS ? 1 : 0,
-                transition: ready ? transition(expanded ? (i - 1) * 40 : 0) : 'none',
+                // Margem negativa: não corta o aro nem o brilho à volta da carta.
+                clipPath: `inset(${overhang || -32}px -32px -32px -32px)`,
+                transition: ready
+                  ? `${transition(expanded ? (i - 1) * 40 : 0)}, clip-path ${DURATION}ms ${EASE}`
+                  : 'none',
               }}
             >
               <LiveCard game={game} onOpen={onOpen} />
               {i > 0 && (
-                // Véu claro nas cartas de trás, para se distinguirem do pano; some ao abrir.
+                // Véu nas cartas de trás (verde do pano, mais claro), para se distinguirem; some ao abrir.
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-card bg-[#7FA08E] ring-1 ring-paper/40"
+                  className="pointer-events-none absolute inset-0 rounded-card bg-[#3D5A4A] ring-1 ring-paper/20"
                   style={{
                     opacity: expanded ? 0 : 1 - (depth - 1) * 0.35,
                     transition: `opacity ${DURATION}ms ${EASE}`,

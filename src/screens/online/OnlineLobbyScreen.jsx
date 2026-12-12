@@ -4,15 +4,10 @@ import { api } from '../../../convex/_generated/api'
 import { buildInviteLink } from '../../logic/onlineRoute.js'
 import { BackButton } from '../../components/BackButton.jsx'
 import { Avatar } from '../../account/Avatar.jsx'
-import { useAccount } from '../../account/useAccount.js'
 import { LiveGames, SectionTitle } from '../home/LiveGames.jsx'
 import { useMyLiveGames } from '../home/liveGamesData.js'
 
-const CODE_LENGTH = 5
 const PRIMARY = 'btn-primary'
-const INPUT =
-  'w-full rounded-lg border border-ink/15 bg-white px-4 py-3 font-body text-base text-ink placeholder:text-ink-soft/50 focus:border-garnet focus:outline-none'
-
 function errorText(err) {
   return err?.data ?? 'Algo correu mal. Verifica a ligação e tenta outra vez.'
 }
@@ -38,18 +33,62 @@ export function OnlineLobbyScreen({
   return <WaitingRoom identity={identity} roomState={roomState} onExit={onExit} />
 }
 
-/** Criar sala ou entrar com um código. Com sessão iniciada, joga-se com o nome do perfil. */
+/** Opção de jogo novo: cartão grande com ícone, título e uma linha. */
+function NewGameOption({ icon, title, text, disabled, onClick }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex w-full items-center gap-4 rounded-card bg-paper p-4 text-left text-ink shadow-card transition-transform duration-100 active:scale-[0.98] disabled:opacity-60"
+    >
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-felt text-paper">
+        <svg
+          viewBox="0 0 24 24"
+          className="h-6 w-6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          {icon}
+        </svg>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-lg font-bold">{title}</span>
+        <span className="block font-body text-sm text-ink-soft">{text}</span>
+      </span>
+      <span aria-hidden="true" className="text-2xl text-ink-soft/50">
+        ›
+      </span>
+    </button>
+  )
+}
+
+const FRIENDS_ICON = (
+  <>
+    <circle cx="9" cy="8.5" r="3.2" />
+    <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+    <circle cx="16.5" cy="9.5" r="2.6" />
+    <path d="M15.5 14.2c2.4-.3 4.4 1.2 5 4.3" />
+  </>
+)
+const OPEN_ICON = (
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5z" />
+  </>
+)
+
+/** Entrada no online: os meus jogos, criar jogo novo e salas abertas. Com link de convite: só "Entrar". */
 function EntryView({ initialRoomCode, onIdentityResolved, onExit, onTutorial }) {
-  const { me } = useAccount()
-  const profile = me?.username ? me : null
-  const [code, setCode] = useState(initialRoomCode ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [isPublic, setIsPublic] = useState(true)
   const lists = useQuery(api.rooms.listRooms, {})
   const createRoom = useMutation(api.rooms.createRoom)
   const joinRoom = useMutation(api.rooms.joinRoom)
-  const cameFromInvite = Boolean(initialRoomCode)
 
   async function enter(action) {
     setError('')
@@ -68,8 +107,8 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit, onTutorial }) 
     }
   }
 
-  const create = () => enter(() => createRoom({ isPublic }))
-  const join = (roomCode = code) => enter(() => joinRoom({ code: roomCode }))
+  const create = (isPublic) => enter(() => createRoom({ isPublic }))
+  const join = (roomCode) => enter(() => joinRoom({ code: roomCode }))
   const resume = (room) => {
     window.history.replaceState(
       null,
@@ -79,150 +118,118 @@ function EntryView({ initialRoomCode, onIdentityResolved, onExit, onTutorial }) 
     onIdentityResolved({ roomCode: room.code, token: room.token, playerId: room.playerId })
   }
 
-  const joinSection = (
-    <div>
-      <label htmlFor="room-code" className="block font-body text-sm font-medium text-ink-soft">
-        Código da sala
-      </label>
-      <input
-        id="room-code"
-        value={code}
-        onChange={(e) =>
-          setCode(
-            e.target.value
-              .replace(/[^a-z0-9]/gi, '')
-              .toUpperCase()
-              .slice(0, CODE_LENGTH),
-          )
-        }
-        placeholder="ABC23"
-        autoCapitalize="characters"
-        autoCorrect="off"
-        autoComplete="off"
-        spellCheck={false}
-        className={`mt-1 ${INPUT} text-center font-display text-2xl font-bold uppercase tracking-[0.4em]`}
+  if (initialRoomCode) {
+    return (
+      <InviteView
+        code={initialRoomCode}
+        busy={busy}
+        error={error}
+        onJoin={() => join(initialRoomCode)}
+        onExit={onExit}
       />
-      <button
-        type="button"
-        disabled={busy || code.length < CODE_LENGTH}
-        onClick={() => join()}
-        className={`mt-3 ${cameFromInvite ? PRIMARY : 'btn-secondary'}`}
-      >
-        Entrar na sala
-      </button>
-    </div>
-  )
-
-  const createButton = (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={create}
-      className={
-        cameFromInvite
-          ? 'w-full py-2 font-body text-sm font-semibold text-ink-soft underline underline-offset-4'
-          : PRIMARY
-      }
-    >
-      Criar sala nova
-    </button>
-  )
-  const createSection = cameFromInvite ? (
-    createButton
-  ) : (
-    <div>
-      <div
-        role="radiogroup"
-        aria-label="Visibilidade da sala"
-        className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-ink/5 p-1"
-      >
-        {[
-          [true, 'Pública'],
-          [false, 'Privada'],
-        ].map(([value, label]) => (
-          <button
-            key={label}
-            type="button"
-            role="radio"
-            aria-checked={isPublic === value}
-            onClick={() => setIsPublic(value)}
-            className={`rounded-full py-2 font-body text-sm font-semibold ${
-              isPublic === value ? 'bg-white text-ink shadow-card' : 'text-ink-soft'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <p className="mb-3 text-center font-body text-xs text-ink-soft">
-        {isPublic
-          ? 'Aparece na lista e qualquer pessoa pode entrar.'
-          : 'Só entra quem tiver o código ou o link.'}
-      </p>
-      {createButton}
-    </div>
-  )
+    )
+  }
 
   return (
-    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-6 py-6">
-      <div>
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-5 py-5">
+      <div className="flex items-center justify-between">
         <BackButton onClick={onExit} />
+        <button type="button" onClick={onTutorial} className="btn-link">
+          Como se joga
+        </button>
       </div>
 
-      <div className="flex flex-1 flex-col py-6">
-        <header className="mb-6 text-center">
-          <h1 className="font-display text-3xl font-bold text-paper">Jogar online</h1>
-          <p className="mt-2 font-body text-paper/70">
-            {cameFromInvite
-              ? 'Foste convidado para uma sala.'
-              : 'Cria uma sala e convida os amigos, ou entra com um código.'}
-          </p>
-          <button type="button" onClick={onTutorial} className="btn-link mt-2">
-            Ver como se joga
-          </button>
-        </header>
+      <h1 className="mt-6 font-display text-3xl font-bold text-paper">Jogar online</h1>
 
-        {!cameFromInvite && (
-          <>
-            <LiveGames title="Os meus jogos" onOpen={resume} />
-            <WaitingRooms lists={lists} busy={busy} onJoin={(room) => join(room.code)} />
-          </>
-        )}
+      <div className="mt-6 space-y-6">
+        <LiveGames title="Os meus jogos" onOpen={resume} />
 
-        <div className="rounded-card bg-paper p-6 shadow-stack">
-          {profile && (
-            <div className="mb-5 flex items-center gap-3 rounded-lg bg-paper-dark/60 px-3 py-2.5">
-              <Avatar name={profile.name} imageUrl={profile.imageUrl} size="md" />
-              <p className="font-body text-sm text-ink-soft">
-                Vais jogar como <span className="font-semibold text-ink">{profile.name}</span>
-              </p>
-            </div>
-          )}
-
-          {cameFromInvite ? joinSection : createSection}
-
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-ink/10" />
-            <span className="font-body text-xs font-medium uppercase tracking-wide text-ink-soft">ou</span>
-            <span className="h-px flex-1 bg-ink/10" />
+        <section>
+          <SectionTitle>Novo jogo</SectionTitle>
+          <div className="space-y-3">
+            <NewGameOption
+              icon={FRIENDS_ICON}
+              title="Só com amigos"
+              text="Envias um link a quem quiseres."
+              disabled={busy}
+              onClick={() => create(false)}
+            />
+            <NewGameOption
+              icon={OPEN_ICON}
+              title="Aberto a todos"
+              text="Aparece na lista de salas abertas."
+              disabled={busy}
+              onClick={() => create(true)}
+            />
           </div>
-
-          {cameFromInvite ? createSection : joinSection}
-
           {error && (
-            <p role="alert" className="mt-4 font-body text-sm font-medium text-garnet">
+            <p role="alert" className="mt-3 font-body text-sm font-medium text-[#F2A7AE]">
               {error}
             </p>
           )}
-        </div>
+        </section>
 
-        {lists && !cameFromInvite && <PlayingRooms rooms={lists.playing} />}
+        <WaitingRooms lists={lists} busy={busy} onJoin={(room) => join(room.code)} />
+
+        {lists && <PlayingRooms rooms={lists.playing} />}
       </div>
     </div>
   )
 }
 
-/** Sala de espera: código grande, convite, lista de jogadores, começar. */
+/** Aberto a partir de um link de convite: de quem é a sala e um botão para entrar. */
+function InviteView({ code, busy, error, onJoin, onExit }) {
+  const room = useQuery(api.rooms.getRoomState, { code })
+  const host = room?.players.find((p) => p.id === room.hostPlayerId)
+  const open = room?.status === 'lobby'
+
+  return (
+    <div className="mx-auto flex min-h-screen-safe max-w-md flex-col px-5 py-5">
+      <div>
+        <BackButton onClick={onExit} />
+      </div>
+      <div className="flex flex-1 flex-col justify-center py-8 text-center">
+        {room === undefined ? (
+          <p className="font-body text-paper/70">A carregar…</p>
+        ) : !room || !open ? (
+          <>
+            <h1 className="font-display text-3xl font-bold text-paper">
+              {room ? 'Este jogo já começou' : 'Sala não encontrada'}
+            </h1>
+            <p className="mt-2 font-body text-paper/70">Pede um convite novo a quem te enviou o link.</p>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto flex -space-x-3">
+              {room.players.slice(0, 5).map((p) => (
+                <Avatar key={p.id} name={p.name} imageUrl={p.imageUrl} size="lg" className="ring-4 ring-felt" />
+              ))}
+            </div>
+            <p className="mt-6 font-display text-sm font-semibold uppercase tracking-[0.25em] text-gold-light">
+              Foste convidado
+            </p>
+            <h1 className="mt-2 font-display text-3xl font-bold leading-tight text-paper">
+              Sala de {host?.name ?? '…'}
+            </h1>
+            <p className="mt-2 font-body text-paper/70">
+              {room.players.length} {room.players.length === 1 ? 'jogador' : 'jogadores'} à espera
+            </p>
+            <button type="button" disabled={busy} onClick={onJoin} className={`${PRIMARY} mt-8`}>
+              {busy ? 'A entrar…' : 'Entrar'}
+            </button>
+            {error && (
+              <p role="alert" className="mt-3 font-body text-sm font-medium text-[#F2A7AE]">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Sala de espera: convidar, lista de jogadores, começar. */
 function WaitingRoom({ identity, roomState, onExit }) {
   const startGame = useMutation(api.game.startGame)
   const [error, setError] = useState('')
@@ -243,7 +250,7 @@ function WaitingRoom({ identity, roomState, onExit }) {
   const enough = players.length >= 2
 
   async function share() {
-    const text = `Joga Trincas comigo! Sala ${identity.roomCode}`
+    const text = 'Joga Trincas comigo!'
     try {
       if (navigator.share) {
         await navigator.share({ title: 'Trincas', text, url: inviteLink })
@@ -275,20 +282,25 @@ function WaitingRoom({ identity, roomState, onExit }) {
       </div>
 
       <header className="mt-6 text-center">
-        <p className="font-display text-sm font-semibold uppercase tracking-[0.3em] text-gold-light">Sala</p>
-        <p className="mt-1 font-display text-5xl font-bold tracking-[0.2em] text-paper">
-          {identity.roomCode}
+        <p className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-gold-light">
+          {roomState.isPublic ? 'Aberto a todos' : 'Só com amigos'}
         </p>
+        <h1 className="mt-1 font-display text-3xl font-bold text-paper">Sala de {host?.name ?? '…'}</h1>
         <button
           type="button"
           onClick={share}
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-paper/15 px-5 py-2.5 font-display font-semibold text-paper active:bg-paper/25"
+          className={`mt-5 inline-flex items-center gap-2 rounded-full px-6 py-3 font-display text-lg font-semibold transition-transform active:scale-[0.98] ${
+            enough ? 'bg-paper/15 text-paper active:bg-paper/25' : 'bg-gold-light text-felt-dark shadow-card'
+          }`}
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           {copied ? 'Link copiado!' : 'Convidar amigos'}
         </button>
+        {!enough && (
+          <p className="mt-2 font-body text-sm text-paper/60">Envia o link a quem quiseres que jogue.</p>
+        )}
       </header>
 
       <section className="mt-8 rounded-card bg-paper p-5 shadow-stack">
